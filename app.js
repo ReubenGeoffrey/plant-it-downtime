@@ -6939,8 +6939,10 @@ const AREA_CHART_PALETTE = [
   { top: "#14B8A6", bottom: "#0F766E", border: "#0D9488", hover: "#2DD4BF" }  // IT infra - Teal
 ];
 
+const UPTIME_OPTIMAL_STYLE = { top: "#10B981", bottom: "#059669", border: "#059669", hover: "#34D399" };
+const DOWNTIME_RED_STYLE = { top: "#FF2B3C", bottom: "#C4000F", border: "#B9000E", hover: "#E60012" };
 const SLA_WARNING_STYLE = { top: "#FBBF24", bottom: "#D97706", border: "#B45309", hover: "#FCD34D" };
-const SLA_CRITICAL_STYLE = { top: "#FB7185", bottom: "#DC2626", border: "#991B1B", hover: "#FDA4AF" };
+const SLA_CRITICAL_STYLE = { top: "#F87171", bottom: "#DC2626", border: "#B91C1C", hover: "#EF4444" };
 
 function getActiveChartTheme() {
   const theme = (typeof document !== "undefined" && document.documentElement.getAttribute("data-theme")) || "light";
@@ -6954,16 +6956,16 @@ function getActiveChartTheme() {
     trackColor: isDark ? "rgba(30, 41, 59, 0.9)" : "#E2E8F0",
     tickInactive: isDark ? "rgba(71, 85, 105, 0.65)" : "#CBD5E1",
     innerRingColor: isDark ? "rgba(148, 163, 184, 0.18)" : "rgba(148, 163, 184, 0.28)",
-    slaLineColor: isDark ? "rgba(56, 189, 248, 0.55)" : "rgba(99, 102, 241, 0.45)",
-    slaTagBg: isDark ? "rgba(15, 23, 42, 0.92)" : "rgba(238, 242, 255, 0.95)",
-    slaTagText: isDark ? "#38BDF8" : "#4338CA"
+    slaLineColor: isDark ? "rgba(16, 185, 129, 0.55)" : "rgba(5, 150, 105, 0.45)",
+    slaTagBg: isDark ? "rgba(15, 23, 42, 0.92)" : "rgba(236, 253, 245, 0.95)",
+    slaTagText: isDark ? "#34D399" : "#047857"
   };
 }
 
-function getAvailabilityBarPaletteItem(val, idx, palette, offset = 0) {
+function getAvailabilityBarPaletteItem(val) {
   if (val < 95.0) return SLA_CRITICAL_STYLE;
   if (val < 99.0) return SLA_WARNING_STYLE;
-  return palette[(idx + offset) % palette.length];
+  return UPTIME_OPTIMAL_STYLE;
 }
 
 function makeVerticalGradientFactory(items) {
@@ -7940,21 +7942,12 @@ function renderCharts() {
           {
             label: "Availability (Uptime %)",
             data: dayAvailValues,
-            borderColor: (context) => {
-              const area = context.chart.chartArea;
-              if (!area) return "#06B6D4";
-              const g = context.chart.ctx.createLinearGradient(area.left, 0, area.right, 0);
-              g.addColorStop(0, "#6366F1");
-              g.addColorStop(0.5, "#06B6D4");
-              g.addColorStop(1, "#10B981");
-              return g;
-            },
+            borderColor: "#059669",
             backgroundColor: (context) => {
               const area = context.chart.chartArea;
-              if (!area) return "rgba(6, 182, 212, 0.12)";
+              if (!area) return "rgba(16, 185, 129, 0.12)";
               const g = context.chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
-              g.addColorStop(0, "rgba(6, 182, 212, 0.22)");
-              g.addColorStop(0.6, "rgba(99, 102, 241, 0.08)");
+              g.addColorStop(0, "rgba(16, 185, 129, 0.22)");
               g.addColorStop(1, "rgba(16, 185, 129, 0.0)");
               return g;
             },
@@ -7962,7 +7955,7 @@ function renderCharts() {
             fill: true,
             tension: 0.35,
             yAxisID: "y",
-            pointBackgroundColor: "#06B6D4",
+            pointBackgroundColor: "#059669",
             pointBorderColor: "#FFFFFF",
             pointBorderWidth: 2,
             pointRadius: 4.5,
@@ -7971,22 +7964,14 @@ function renderCharts() {
           {
             label: "Downtime Loss (Mins)",
             data: dayDtValues,
-            borderColor: (context) => {
-              const area = context.chart.chartArea;
-              if (!area) return "#F43F5E";
-              const g = context.chart.ctx.createLinearGradient(area.left, 0, area.right, 0);
-              g.addColorStop(0, "#F97316");
-              g.addColorStop(0.5, "#F43F5E");
-              g.addColorStop(1, "#E60012");
-              return g;
-            },
-            backgroundColor: "rgba(244, 63, 94, 0.05)",
+            borderColor: "#E60012",
+            backgroundColor: "rgba(230, 0, 18, 0.05)",
             borderWidth: 2.25,
             borderDash: [5, 4],
             fill: false,
             tension: 0.35,
             yAxisID: "y1",
-            pointBackgroundColor: "#F43F5E",
+            pointBackgroundColor: "#E60012",
             pointBorderColor: "#FFFFFF",
             pointBorderWidth: 2,
             pointRadius: 4.5,
@@ -8053,12 +8038,12 @@ function renderCharts() {
             title: {
               display: true,
               text: "Availability %",
-              color: "#0891B2",
+              color: "#059669",
               font: { family: "Plus Jakarta Sans", weight: "700", size: 10 }
             },
             ticks: {
               font: { family: "JetBrains Mono", size: 10 },
-              color: "#0891B2",
+              color: "#059669",
               callback: (val) => `${val}%`
             }
           },
@@ -8072,12 +8057,12 @@ function renderCharts() {
             title: {
               display: true,
               text: "Downtime (Mins)",
-              color: "#F43F5E",
+              color: "#E60012",
               font: { family: "Plus Jakarta Sans", weight: "700", size: 10 }
             },
             ticks: {
               font: { family: "JetBrains Mono", size: 10 },
-              color: "#F43F5E",
+              color: "#E60012",
               callback: (val) => `${val}m`
             }
           }
@@ -8098,7 +8083,7 @@ function renderCharts() {
       const aRecs = records.filter(r => r.area === area);
       return aRecs.reduce((acc, r) => acc + (parseInt(r.downtimeMinutes, 10) || 0), 0);
     });
-    const areaDtPaletteItems = standardAreas.map((_, idx) => AREA_CHART_PALETTE[idx % AREA_CHART_PALETTE.length]);
+    const areaDtPaletteItems = standardAreas.map(() => DOWNTIME_RED_STYLE);
 
     const totalAreaDt = areaDtData.reduce((a, b) => a + b, 0);
     if (areaDtBadge) {
@@ -8196,7 +8181,7 @@ function renderCharts() {
       topProcesses = ["Tire Building", "Tire Curing", "Mixing", "Extrusion", "Biascutter", "Bead Building", "Slitting", "IT Infrastructure"];
       procDtData = topProcesses.map(() => 0);
     }
-    const procDtPaletteItems = topProcesses.map((_, idx) => MODERN_CHART_PALETTE[(idx + 6) % MODERN_CHART_PALETTE.length]);
+    const procDtPaletteItems = topProcesses.map(() => DOWNTIME_RED_STYLE);
 
     const totalProcDt = procDtData.reduce((a, b) => a + b, 0);
     if (procDtBadge) {
