@@ -5,8 +5,23 @@ const {
   requireAuth,
   validateIncident,
   mapRowToRecord,
-  mapRecordToRow
+  mapRecordToRow,
+  normalizeAreaName,
+  isMissingColumnError
 } = require('./utils');
+
+async function postOrPatchWithSchemaFallback(url, method, headers, extendedPayload, basePayload) {
+  let res = await fetch(url, { method, headers, body: JSON.stringify(extendedPayload) });
+  if (!res.ok && res.status === 400) {
+    const errText = await res.text();
+    if (isMissingColumnError(errText)) {
+      res = await fetch(url, { method, headers, body: JSON.stringify(basePayload) });
+      return { res, errText: res.ok ? '' : await res.text() };
+    }
+    return { res, errText };
+  }
+  return { res, errText: res.ok ? '' : await res.text() };
+}
 
 module.exports = async function handler(req, res) {
   setCorsHeaders(res);
@@ -26,7 +41,7 @@ module.exports = async function handler(req, res) {
       if (startDate) query += `&date=gte.${encodeURIComponent(startDate)}`;
       if (endDate) query += `&date=lte.${encodeURIComponent(endDate)}`;
       if (month && month !== 'ALL' && !startDate && !endDate) query += `&date=like.${encodeURIComponent(month)}*`;
-      if (area && area !== 'ALL') query += `&area=eq.${encodeURIComponent(area)}`;
+      if (area && area !== 'ALL') query += `&area=eq.${encodeURIComponent(normalizeAreaName(area))}`;
       if (status && status !== 'ALL') query += `&status=eq.${encodeURIComponent(status)}`;
 
       const sRes = await fetch(query, {
@@ -108,18 +123,21 @@ module.exports = async function handler(req, res) {
             return res.status(500).json({ error: 'Failed to clear current records for replace import', details: errText });
           }
 
-          // 3. Map to snake_case rows and insert
-          const snakeRows = validRecords.map(mapRecordToRow);
-          const insRes = await fetch(`${SUPABASE_URL}/rest/v1/incidents`, {
-            method: 'POST',
-            headers: {
+          // 3. Map to snake_case rows and insert (extended schema with automatic base fallback)
+          const extRows = validRecords.map(r => mapRecordToRow(r, true));
+          const baseRows = validRecords.map(r => mapRecordToRow(r, false));
+          const { res: insRes, errText: insErr } = await postOrPatchWithSchemaFallback(
+            `${SUPABASE_URL}/rest/v1/incidents`,
+            'POST',
+            {
               'apikey': SUPABASE_KEY,
               'Authorization': `Bearer ${SUPABASE_KEY}`,
               'Content-Type': 'application/json',
               'Prefer': 'return=representation'
             },
-            body: JSON.stringify(snakeRows)
-          });
+            extRows,
+            baseRows
+          );
 
           if (!insRes.ok) {
             // Rollback snapshot
@@ -134,8 +152,7 @@ module.exports = async function handler(req, res) {
                 body: JSON.stringify(currentSnapshot)
               });
             }
-            const errText = await insRes.text();
-            return res.status(500).json({ error: 'Replace import failed during insertion; rolled back to previous snapshot', details: errText });
+            return res.status(500).json({ error: 'Replace import failed during insertion; rolled back to previous snapshot', details: insErr });
           }
 
           const insertedRows = await insRes.json();
@@ -152,23 +169,25 @@ module.exports = async function handler(req, res) {
           });
         }
 
-        // Mode: APPEND - Upsert rows
-        const snakeRows = validRecords.map(mapRecordToRow);
+        // Mode: APPEND - Upsert rows (extended schema with automatic base fallback)
+        const extRows = validRecords.map(r => mapRecordToRow(r, true));
+        const baseRows = validRecords.map(r => mapRecordToRow(r, false));
         const upsertUrl = `${SUPABASE_URL}/rest/v1/incidents?on_conflict=id`;
-        const uRes = await fetch(upsertUrl, {
-          method: 'POST',
-          headers: {
+        const { res: uRes, errText: uErr } = await postOrPatchWithSchemaFallback(
+          upsertUrl,
+          'POST',
+          {
             'apikey': SUPABASE_KEY,
             'Authorization': `Bearer ${SUPABASE_KEY}`,
             'Content-Type': 'application/json',
             'Prefer': 'resolution=merge-duplicates,return=representation'
           },
-          body: JSON.stringify(snakeRows)
-        });
+          extRows,
+          baseRows
+        );
 
         if (!uRes.ok) {
-          const errText = await uRes.text();
-          return res.status(500).json({ error: 'Failed to persist bulk records', details: errText });
+          return res.status(500).json({ error: 'Failed to persist bulk records', details: uErr });
         }
 
         const inserted = await uRes.json();
@@ -221,22 +240,24 @@ module.exports = async function handler(req, res) {
         rec.id = `YOKO-DT-${y}-${rand}`;
       }
 
-      const dbRow = mapRecordToRow(rec);
+      const extRow = mapRecordToRow(rec, true);
+      const baseRow = mapRecordToRow(rec, false);
 
-      const insRes = await fetch(`${SUPABASE_URL}/rest/v1/incidents`, {
-        method: 'POST',
-        headers: {
+      const { res: insRes, errText: insErr } = await postOrPatchWithSchemaFallback(
+        `${SUPABASE_URL}/rest/v1/incidents`,
+        'POST',
+        {
           'apikey': SUPABASE_KEY,
           'Authorization': `Bearer ${SUPABASE_KEY}`,
           'Content-Type': 'application/json',
           'Prefer': 'return=representation'
         },
-        body: JSON.stringify(dbRow)
-      });
+        extRow,
+        baseRow
+      );
 
       if (!insRes.ok) {
-        const errText = await insRes.text();
-        return res.status(500).json({ error: 'Database insertion failed', details: errText });
+        return res.status(500).json({ error: 'Database insertion failed', details: insErr });
       }
 
       const created = await insRes.json();
@@ -262,28 +283,34 @@ module.exports = async function handler(req, res) {
         return res.status(400).json({ error: 'Incident ID is required for update' });
       }
 
+      body.updatedBy = user.username;
+      body.actorName = user.displayName || user.username;
+
       const validation = validateIncident(body);
       if (!validation.isValid) {
         return res.status(400).json({ error: 'Validation failed', validationErrors: validation.errors });
       }
 
-      const dbRow = mapRecordToRow(validation.cleaned);
-      delete dbRow.id; // Don't patch primary key
+      const extRow = mapRecordToRow(validation.cleaned, true);
+      const baseRow = mapRecordToRow(validation.cleaned, false);
+      delete extRow.id;
+      delete baseRow.id;
 
-      const uRes = await fetch(`${SUPABASE_URL}/rest/v1/incidents?id=eq.${encodeURIComponent(id)}`, {
-        method: 'PATCH',
-        headers: {
+      const { res: uRes, errText: uErr } = await postOrPatchWithSchemaFallback(
+        `${SUPABASE_URL}/rest/v1/incidents?id=eq.${encodeURIComponent(id)}`,
+        'PATCH',
+        {
           'apikey': SUPABASE_KEY,
           'Authorization': `Bearer ${SUPABASE_KEY}`,
           'Content-Type': 'application/json',
           'Prefer': 'return=representation'
         },
-        body: JSON.stringify(dbRow)
-      });
+        extRow,
+        baseRow
+      );
 
       if (!uRes.ok) {
-        const errText = await uRes.text();
-        return res.status(500).json({ error: 'Database update failed', details: errText });
+        return res.status(500).json({ error: 'Database update failed', details: uErr });
       }
 
       const updated = await uRes.json();

@@ -33,14 +33,14 @@ window.loadChartAssetsAsync = loadChartAssetsAsync;
 
 // --- Plant Master Database & Dynamic Registry ---
 const INITIAL_AREAS_BACKUP = [
-  "4 Roll Shed",
-  "FID",
-  "IT Infra",
+  "Plant 1",
+  "Plant 2",
+  "Plant 3",
+  "Plant 4",
+  "4Roll shed",
   "Mixing Shed",
-  "Plant-1",
-  "Plant-2",
-  "Plant-3",
-  "Plant 4"
+  "FID",
+  "IT infra"
 ];
 const INITIAL_PROCESSES_BACKUP = [
   "3 Roll",
@@ -9341,7 +9341,7 @@ function isMachineAffectedByRecord(mach, r) {
     if (mCode.startsWith("CU_G") || mCode.startsWith("CU_H")) return true;
   }
   if (rMachUpper === "CU_A01" && (rAff > 1 || rDetailsUpper.includes("PLANT-1 CURING") || rDetailsUpper.includes("PLANT 1 CURING"))) {
-    if (mArea.includes("PLANT-1") && (mCode.startsWith("CU_") || mProc.includes("CURING"))) return true;
+    if ((mArea.includes("PLANT-1") || mArea.includes("PLANT 1")) && (mCode.startsWith("CU_") || mProc.includes("CURING"))) return true;
   }
 
   return false;

@@ -100,8 +100,35 @@ function clearRateLimit(identifier) {
 }
 
 // ----------------------------------------------------------------------------
-// Database Schema Mappers: PostgreSQL snake_case <-> Application camelCase
+// Canonical Area Normalization & Database Schema Mappers
 // ----------------------------------------------------------------------------
+const CANONICAL_AREAS = [
+  'Plant 1', 'Plant 2', 'Plant 3', 'Plant 4',
+  '4Roll shed', 'Mixing Shed', 'FID', 'IT infra'
+];
+const CANONICAL_AREA_MAP = new Map(
+  CANONICAL_AREAS.map(a => [a.replace(/[-\s_]+/g, '').toLowerCase(), a])
+);
+
+function normalizeAreaName(areaStr) {
+  const raw = String(areaStr || '').trim();
+  if (!raw || raw.toUpperCase() === 'ALL') return raw;
+  return raw
+    .split(',')
+    .map(part => {
+      const p = part.trim();
+      const key = p.replace(/[-\s_]+/g, '').toLowerCase();
+      return CANONICAL_AREA_MAP.get(key) || p;
+    })
+    .filter(Boolean)
+    .join(', ');
+}
+
+function isMissingColumnError(errText) {
+  const s = String(errText || '');
+  return s.includes('PGRST204') || s.includes('Could not find') || s.includes('does not exist');
+}
+
 function mapRowToRecord(row) {
   if (!row) return null;
   const dtMin = parseInt(row.downtime_minutes, 10) || 0;
@@ -118,7 +145,7 @@ function mapRowToRecord(row) {
     closedTime: row.closed_time || '',
     shift: row.shift || 'Shift A',
     nature: row.nature || 'MES',
-    area: row.area || 'Plant-1',
+    area: normalizeAreaName(row.area || 'Plant 1'),
     process: row.process || 'General',
     machineNo: row.machine_no || 'GEN_001',
     machineType: row.machine_no || '',
@@ -144,7 +171,7 @@ function mapRowToRecord(row) {
   };
 }
 
-function mapRecordToRow(record) {
+function mapRecordToRow(record, includeExtended = false) {
   if (!record) return null;
   const dtMin = parseInt(record.downtimeMinutes, 10) || 0;
   const aff = parseInt(record.affectedMachines !== undefined ? record.affectedMachines : 1, 10) || 1;
@@ -155,11 +182,11 @@ function mapRecordToRow(record) {
   const isClosed = String(record.status || '').toLowerCase() === 'completed' || String(record.status || '').toLowerCase() === 'closed';
   const closedDateVal = isClosed ? (record.closedDate ? String(record.closedDate).trim() : recDate) : null;
 
-  return {
+  const baseRow = {
     id: String(record.id),
     date: recDate,
     nature: record.nature || 'MES',
-    area: record.area || 'Plant-1',
+    area: normalizeAreaName(record.area || 'Plant 1'),
     process: record.process || 'General',
     machine_no: record.machineNo || record.machine_no || 'GEN_001',
     is_critical: (record.isCritical === 'Yes' || record.isCritical === true) ? 'Yes' : 'No',
@@ -175,6 +202,18 @@ function mapRecordToRow(record) {
     status: record.status || 'Open',
     remarks: record.remarks || ''
   };
+
+  if (includeExtended) {
+    baseRow.issue_time = record.issueTime || record.issue_time || '';
+    baseRow.closed_time = isClosed ? (record.closedTime || record.closed_time || '') : '';
+    baseRow.shift = record.shift || '';
+    if (record.createdBy || record.created_by) baseRow.created_by = record.createdBy || record.created_by;
+    if (record.createdByName || record.created_by_name) baseRow.created_by_name = record.createdByName || record.created_by_name;
+    if (record.updatedBy || record.updated_by) baseRow.updated_by = record.updatedBy || record.updated_by;
+    if (record.actorName || record.actor_name) baseRow.actor_name = record.actorName || record.actor_name;
+  }
+
+  return baseRow;
 }
 
 // ----------------------------------------------------------------------------
@@ -394,6 +433,8 @@ module.exports = {
   clearRateLimit,
   mapRowToRecord,
   mapRecordToRow,
+  normalizeAreaName,
+  isMissingColumnError,
   sanitizeFormula,
   escapeHtml,
   calculateAuthoritativeAvailability,

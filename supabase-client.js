@@ -68,6 +68,32 @@ window.sha256 = sha256;
 // ----------------------------------------------------------------------------
 // Model Mappers: PostgreSQL snake_case <-> Yokohama App Properties
 // ----------------------------------------------------------------------------
+const CANONICAL_AREAS_CLIENT = [
+  'Plant 1', 'Plant 2', 'Plant 3', 'Plant 4',
+  '4Roll shed', 'Mixing Shed', 'FID', 'IT infra'
+];
+const CANONICAL_AREA_CLIENT_MAP = new Map(
+  CANONICAL_AREAS_CLIENT.map(a => [a.replace(/[-\s_]+/g, '').toLowerCase(), a])
+);
+
+function normalizeClientArea(areaStr) {
+  const raw = String(areaStr || '').trim();
+  if (!raw || raw.toUpperCase() === 'ALL') return raw;
+  return raw
+    .split(',')
+    .map(part => {
+      const p = part.trim();
+      return CANONICAL_AREA_CLIENT_MAP.get(p.replace(/[-\s_]+/g, '').toLowerCase()) || p;
+    })
+    .filter(Boolean)
+    .join(', ');
+}
+
+function isPostgrestMissingCol(errText) {
+  const s = String(errText || '');
+  return s.includes('PGRST204') || s.includes('Could not find') || s.includes('does not exist');
+}
+
 function mapRowToRecord(row) {
   if (!row) return null;
   const dtMin = Number(row.downtime_minutes) || 0;
@@ -84,7 +110,7 @@ function mapRowToRecord(row) {
     closedTime: row.closed_time || '',
     shift: row.shift || '',
     nature: row.nature || 'MES',
-    area: row.area || 'Plant-1',
+    area: normalizeClientArea(row.area || 'Plant 1'),
     process: row.process || 'General',
     machineNo: row.machine_no || 'GEN_001',
     machineType: row.machine_no || '',
@@ -110,7 +136,7 @@ function mapRowToRecord(row) {
   };
 }
 
-function mapRecordToRow(record) {
+function mapRecordToRow(record, includeExtended = false) {
   if (!record) return null;
   const dtMin = Number(record.downtimeMinutes) || 0;
   const aff = Number(record.affectedMachines) || 1;
@@ -121,11 +147,11 @@ function mapRecordToRow(record) {
   const isClosed = String(record.status || '').toLowerCase() === 'completed' || String(record.status || '').toLowerCase() === 'closed';
   const closedDateVal = isClosed ? (record.closedDate ? String(record.closedDate).trim() : recDate) : null;
 
-  return {
+  const baseRow = {
     id: String(record.id),
     date: recDate,
     nature: record.nature || 'MES',
-    area: record.area || 'Plant-1',
+    area: normalizeClientArea(record.area || 'Plant 1'),
     process: record.process || 'General',
     machine_no: record.machineNo || record.machine_no || 'GEN_001',
     is_critical: (record.isCritical === 'Yes' || record.isCritical === true) ? 'Yes' : 'No',
@@ -141,6 +167,29 @@ function mapRecordToRow(record) {
     status: record.status || 'Open',
     remarks: record.remarks || ''
   };
+
+  if (includeExtended) {
+    baseRow.issue_time = record.issueTime || record.issue_time || '';
+    baseRow.closed_time = isClosed ? (record.closedTime || record.closed_time || '') : '';
+    baseRow.shift = record.shift || '';
+    if (record.createdBy || record.created_by) baseRow.created_by = record.createdBy || record.created_by;
+    if (record.createdByName || record.created_by_name) baseRow.created_by_name = record.createdByName || record.created_by_name;
+    if (record.updatedBy || record.updated_by) baseRow.updated_by = record.updatedBy || record.updated_by;
+    if (record.actorName || record.actor_name) baseRow.actor_name = record.actorName || record.actor_name;
+  }
+
+  return baseRow;
+}
+
+async function postgrestWriteWithFallback(url, method, headers, extendedBody, baseBody) {
+  let res = await fetch(url, { method, headers, body: JSON.stringify(extendedBody) });
+  if (!res.ok && res.status === 400) {
+    const errText = await res.text().catch(() => '');
+    if (isPostgrestMissingCol(errText)) {
+      res = await fetch(url, { method, headers, body: JSON.stringify(baseBody) });
+    }
+  }
+  return res;
 }
 
 // ----------------------------------------------------------------------------
@@ -291,20 +340,23 @@ async function upsertCloudIncident(record) {
     } catch (e) {}
   }
 
-  // Fallback: Direct PostgREST
-  const row = mapRecordToRow(record);
-  if (!row) return false;
+  // Fallback: Direct PostgREST (extended schema with automatic base fallback)
+  const extRow = mapRecordToRow(record, true);
+  const baseRow = mapRecordToRow(record, false);
+  if (!baseRow) return false;
   try {
-    const res = await fetch(`${REST_BASE}/incidents`, {
-      method: 'POST',
-      headers: {
+    const res = await postgrestWriteWithFallback(
+      `${REST_BASE}/incidents`,
+      'POST',
+      {
         'apikey': SUPABASE_ANON_KEY,
         'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
         'Content-Type': 'application/json',
         'Prefer': 'resolution=merge-duplicates'
       },
-      body: JSON.stringify(row)
-    });
+      extRow,
+      baseRow
+    );
     return res.ok;
   } catch (err) {
     return false;
@@ -329,21 +381,26 @@ async function updateCloudIncidentRecord(record) {
   }
 
   // Fallback: Direct PostgREST PATCH / upsert for local or desktop mode
-  const row = mapRecordToRow(record);
-  if (!row) return false;
+  const extRow = mapRecordToRow(record, true);
+  const baseRow = mapRecordToRow(record, false);
+  if (!baseRow) return false;
   try {
-    const patchBody = { ...row };
-    delete patchBody.id;
-    const patchRes = await fetch(`${REST_BASE}/incidents?id=eq.${encodeURIComponent(record.id)}`, {
-      method: 'PATCH',
-      headers: {
+    const extPatch = { ...extRow };
+    const basePatch = { ...baseRow };
+    delete extPatch.id;
+    delete basePatch.id;
+    const patchRes = await postgrestWriteWithFallback(
+      `${REST_BASE}/incidents?id=eq.${encodeURIComponent(record.id)}`,
+      'PATCH',
+      {
         'apikey': SUPABASE_ANON_KEY,
         'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
         'Content-Type': 'application/json',
         'Prefer': 'return=representation'
       },
-      body: JSON.stringify(patchBody)
-    });
+      extPatch,
+      basePatch
+    );
     if (patchRes.ok) {
       const updated = await patchRes.json().catch(() => []);
       if (Array.isArray(updated) && updated.length > 0) return true;
@@ -380,20 +437,23 @@ async function bulkUpsertCloudIncidents(records, mode = 'append') {
     } catch (e) {}
   }
 
-  // Fallback: Direct PostgREST
-  const rows = records.map(mapRecordToRow).filter(Boolean);
-  if (rows.length === 0) return false;
+  // Fallback: Direct PostgREST (extended schema with automatic base fallback)
+  const extRows = records.map(r => mapRecordToRow(r, true)).filter(Boolean);
+  const baseRows = records.map(r => mapRecordToRow(r, false)).filter(Boolean);
+  if (baseRows.length === 0) return false;
   try {
-    const res = await fetch(`${REST_BASE}/incidents`, {
-      method: 'POST',
-      headers: {
+    const res = await postgrestWriteWithFallback(
+      `${REST_BASE}/incidents`,
+      'POST',
+      {
         'apikey': SUPABASE_ANON_KEY,
         'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
         'Content-Type': 'application/json',
         'Prefer': 'resolution=merge-duplicates'
       },
-      body: JSON.stringify(rows)
-    });
+      extRows,
+      baseRows
+    );
     return res.ok;
   } catch (err) {
     return false;

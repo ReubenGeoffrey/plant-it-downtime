@@ -4,6 +4,7 @@ const {
   setCorsHeaders,
   requireAuth,
   mapRowToRecord,
+  normalizeAreaName,
   calculateAuthoritativeAvailability,
   calculateAuthoritativeClosureRate,
   calculateAuthoritativeMTTR
@@ -29,7 +30,7 @@ module.exports = async function handler(req, res) {
     if (startDate) query += `&date=gte.${encodeURIComponent(startDate)}`;
     if (endDate) query += `&date=lte.${encodeURIComponent(endDate)}`;
     if (month && month !== 'ALL' && !startDate && !endDate) query += `&date=like.${encodeURIComponent(month)}*`;
-    if (area && area !== 'ALL') query += `&area=eq.${encodeURIComponent(area)}`;
+    if (area && area !== 'ALL') query += `&area=eq.${encodeURIComponent(normalizeAreaName(area))}`;
 
     const sRes = await fetch(query, {
       method: 'GET',
