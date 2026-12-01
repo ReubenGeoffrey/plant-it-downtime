@@ -5277,20 +5277,118 @@ window.resetAllTableFilters = function() {
 };
 
 let tableCurrentPage = 1;
-const tablePageSize = 50;
+let tablePageSize = 25;
+let incidentLogViewMode = "table";
+try {
+  const savedView = localStorage.getItem("YOKOHAMA_LOG_VIEW_MODE");
+  if (savedView === "cards" || savedView === "table") incidentLogViewMode = savedView;
+} catch (e) {}
 window.tableCurrentPage = tableCurrentPage;
 window.tablePageSize = tablePageSize;
 
 window.setTablePage = function(newPage) {
   tableCurrentPage = Math.max(1, newPage);
+  window.tableCurrentPage = tableCurrentPage;
+  renderRecordsTable();
+  const scrollWrap = document.getElementById("recordsTableScrollWrap");
+  if (scrollWrap) scrollWrap.scrollTop = 0;
+};
+
+window.setTablePageSize = function(size) {
+  const parsed = parseInt(size, 10);
+  if (!isNaN(parsed) && parsed > 0) {
+    tablePageSize = parsed;
+    window.tablePageSize = tablePageSize;
+    tableCurrentPage = 1;
+    window.tableCurrentPage = 1;
+    renderRecordsTable();
+  }
+};
+
+window.setIncidentLogViewMode = function(mode) {
+  incidentLogViewMode = (mode === "cards") ? "cards" : "table";
+  try { localStorage.setItem("YOKOHAMA_LOG_VIEW_MODE", incidentLogViewMode); } catch (e) {}
+  updateIncidentLogViewButtons();
   renderRecordsTable();
 };
 
+function updateIncidentLogViewButtons() {
+  const btnTable = document.getElementById("btnLogViewTable");
+  const btnCards = document.getElementById("btnLogViewCards");
+  const tableWrap = document.getElementById("recordsTableScrollWrap");
+  const cardsWrap = document.getElementById("recordsCardsContainer");
+  if (btnTable && btnCards) {
+    const activeCls = "px-2.5 py-1 rounded-md text-[11px] font-bold bg-white text-slate-900 shadow-2xs inline-flex items-center gap-1.5 transition-all cursor-pointer";
+    const idleCls = "px-2.5 py-1 rounded-md text-[11px] font-bold text-slate-600 hover:text-slate-900 inline-flex items-center gap-1.5 transition-all cursor-pointer";
+    btnTable.className = incidentLogViewMode === "table" ? activeCls : idleCls;
+    btnCards.className = incidentLogViewMode === "cards" ? activeCls : idleCls;
+  }
+  if (tableWrap && cardsWrap) {
+    if (incidentLogViewMode === "cards") {
+      tableWrap.classList.add("hidden");
+      cardsWrap.classList.remove("hidden");
+    } else {
+      tableWrap.classList.remove("hidden");
+      cardsWrap.classList.add("hidden");
+    }
+  }
+}
+
+window.toggleAdvancedTableFilters = function() {
+  const row = document.getElementById("advancedTableFiltersRow");
+  if (row) row.classList.toggle("hidden");
+};
+
+function updateActiveFilterCountBadge() {
+  const badge = document.getElementById("activeFilterCountBadge");
+  if (!badge) return;
+  let count = 0;
+  if (currentFilter.category && currentFilter.category !== "ALL") count++;
+  if (currentFilter.nature && currentFilter.nature !== "ALL") count++;
+  if (currentFilter.process && currentFilter.process !== "ALL") count++;
+  if (currentFilter.tech && currentFilter.tech !== "ALL") count++;
+  if (currentFilter.critical && currentFilter.critical !== "ALL") count++;
+  if (currentFilter.selectedMachines !== null) count++;
+  if (currentFilter.selectedAreas !== null) count++;
+  if (count > 0) {
+    badge.textContent = String(count);
+    badge.classList.remove("hidden");
+  } else {
+    badge.classList.add("hidden");
+  }
+}
+
+function formatCompactMachineCell(rec) {
+  const raw = String(rec.machineNo || "N/A").trim();
+  const list = raw.split(",").map(s => s.trim()).filter(Boolean);
+  const shown = list.slice(0, 2);
+  const extra = list.length - shown.length;
+  const critBadge = rec.isCritical === "Yes"
+    ? `<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-black bg-red-100 text-red-700 border border-red-200 shrink-0" title="Critical Production Machine"><i class="fa-solid fa-triangle-exclamation text-[8px]"></i> CRIT</span>`
+    : `<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-100 text-slate-500 border border-slate-200 shrink-0">STD</span>`;
+  return `
+    <div class="flex flex-wrap items-center gap-1 mt-1" title="${escapeHtml(rec.machineNo)}">
+      ${shown.map(m => `<span class="font-bold font-mono text-[11px] text-rose-600 bg-rose-50/80 border border-rose-200/70 px-1.5 py-0.2 rounded">${escapeHtml(m)}</span>`).join("")}
+      ${extra > 0 ? `<span class="font-mono font-bold text-[10px] text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.2 rounded" title="${escapeHtml(rec.machineNo)}">+${extra}</span>` : ""}
+      ${critBadge}
+    </div>
+  `;
+}
+
 function renderRecordsTable() {
   const tbody = document.getElementById("recordsTableBody");
+  const cardsWrap = document.getElementById("recordsCardsContainer");
   const countEl = document.getElementById("recordCountBadge");
   const showingInfo = document.getElementById("showingInfo");
   if (!tbody) return;
+
+  updateIncidentLogViewButtons();
+  updateActiveFilterCountBadge();
+
+  const pageSizeSel = document.getElementById("tablePageSizeSelect");
+  if (pageSizeSel && Number(pageSizeSel.value) !== tablePageSize) {
+    pageSizeSel.value = String(tablePageSize);
+  }
 
   const filtered = downtimeRecords.filter(item => {
     if (currentFilter.search) {
@@ -5478,108 +5576,101 @@ function renderRecordsTable() {
 
   if (filtered.length === 0) {
     const isTotallyEmpty = downtimeRecords.length === 0;
-    tbody.innerHTML = `
-      <tr>
-        <td colspan="13" class="py-16 text-center text-slate-400">
-          <div class="w-16 h-16 rounded-2xl bg-slate-100 flex items-center justify-center mx-auto mb-3 text-slate-400">
-            <i class="fa-solid ${isTotallyEmpty ? 'fa-clipboard-check' : 'fa-inbox'} text-3xl"></i>
+    const emptyInner = `
+      <div class="py-14 text-center text-slate-400">
+        <div class="w-16 h-16 rounded-2xl bg-slate-100 flex items-center justify-center mx-auto mb-3 text-slate-400">
+          <i class="fa-solid ${isTotallyEmpty ? 'fa-clipboard-check' : 'fa-inbox'} text-3xl"></i>
+        </div>
+        <p class="text-base font-bold text-slate-700">${isTotallyEmpty ? 'Incident Logs are Empty' : 'No matching downtime records found'}</p>
+        <p class="text-xs text-slate-400 mt-1 max-w-md mx-auto">${isTotallyEmpty ? 'No downtime incidents recorded yet. New incidents logged via the "Downtime Entry" tab will appear here.' : 'Try adjusting your date, area, machine, or category filters.'}</p>
+        ${isTotallyEmpty ? `
+          <div class="mt-4 flex items-center justify-center gap-3">
+            <button type="button" onclick="switchTab('entry')" class="btn-yoko-red px-4 py-2 text-xs font-bold inline-flex items-center gap-1.5 shadow-xs cursor-pointer">
+              <i class="fa-solid fa-plus"></i>
+              <span>Log New Incident</span>
+            </button>
           </div>
-          <p class="text-base font-bold text-slate-700">${isTotallyEmpty ? 'Incident Logs are Empty' : 'No matching downtime records found'}</p>
-          <p class="text-xs text-slate-400 mt-1 max-w-md mx-auto">${isTotallyEmpty ? 'No downtime incidents recorded yet. New incidents logged via the "Log Incident" tab will appear here.' : 'Try adjusting your date, area, machine, or category filters.'}</p>
-          ${isTotallyEmpty ? `
-            <div class="mt-4 flex items-center justify-center gap-3">
-              <button type="button" onclick="switchTab('entry')" class="btn-yoko-red px-4 py-2 text-xs font-bold inline-flex items-center gap-1.5 shadow-xs cursor-pointer">
-                <i class="fa-solid fa-plus"></i>
-                <span>Log New Incident</span>
-              </button>
-            </div>
-          ` : ''}
-        </td>
-      </tr>
+        ` : ''}
+      </div>
     `;
+    tbody.innerHTML = `<tr><td colspan="7">${emptyInner}</td></tr>`;
+    if (cardsWrap) cardsWrap.innerHTML = `<div class="col-span-full">${emptyInner}</div>`;
     return;
   }
+
+  const isAdminUser = (typeof getCurrentUser === "function" && getCurrentUser() && getCurrentUser().role === "ADMIN");
 
   tbody.innerHTML = pageRecords.map((rec) => {
     const isCompleted = rec.status === "Completed";
     const natureBadge = getNatureBadge(rec.nature);
+    const dtMin = Number(rec.downtimeMinutes) || 0;
+    const affCount = Number(rec.affectedMachines) || 1;
+    const totalDt = Number(rec.totalDowntimeMinutes) || (dtMin * affCount);
 
     const statusBadge = isCompleted
-      ? `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200"><i class="fa-solid fa-check-circle mr-1 text-emerald-600"></i> Completed</span>`
-      : `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-800 border border-red-200 pulse-red-indicator"><i class="fa-solid fa-triangle-exclamation mr-1 text-red-600"></i> Open</span>`;
+      ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200"><i class="fa-solid fa-check-circle mr-1 text-emerald-600 text-[9px]"></i>Completed</span>`
+      : `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-800 border border-red-200 pulse-red-indicator"><i class="fa-solid fa-triangle-exclamation mr-1 text-red-600 text-[9px]"></i>Open</span>`;
+
+    const safeId = escapeHtml(rec.id);
 
     return `
-      <tr class="hover:bg-slate-50/80 transition-colors border-b border-slate-100 group">
-        <td class="px-4 py-3.5 font-mono text-xs font-bold text-slate-900 whitespace-nowrap">
-          ${escapeHtml(rec.id)}
-        </td>
-        <td class="px-4 py-3.5 whitespace-nowrap text-xs font-semibold text-slate-600">
-          ${escapeHtml(rec.issueDate)}
-        </td>
-        <td class="px-4 py-3.5 whitespace-nowrap">
-          ${natureBadge}
-        </td>
-        <td class="px-4 py-3.5 whitespace-nowrap">
-          ${getCategoryBadge(rec.category)}
-        </td>
-        <td class="px-4 py-3.5 text-xs font-bold text-slate-800 whitespace-nowrap">
-          <div class="px-2 py-0.5 bg-slate-900 text-white rounded text-[11px] font-bold inline-block">${escapeHtml(rec.area)}</div>
-          <div class="text-[10px] text-slate-500 font-semibold mt-0.5">${escapeHtml(rec.process || 'General')}</div>
-        </td>
-        <td class="px-4 py-3.5 text-xs whitespace-nowrap">
-          <div class="flex items-center gap-1.5">
-            <span class="font-bold text-slate-900 font-mono text-red-600">${escapeHtml(rec.machineNo)}</span>
-            ${rec.isCritical === "Yes"
-              ? `<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-black bg-red-100 text-red-700 border border-red-200" title="Critical Production Machine"><i class="fa-solid fa-triangle-exclamation text-[8px]"></i> CRIT</span>`
-              : `<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-100 text-slate-500 border border-slate-200">STD</span>`}
+      <tr onclick="viewRecordDetails('${safeId}')" class="border-b border-slate-100 group">
+        <td class="px-3 py-2.5 whitespace-nowrap align-top">
+          <div class="font-mono text-[11px] font-extrabold text-slate-900 leading-tight">${safeId}</div>
+          <div class="text-[11px] font-semibold text-slate-500 mt-1 flex items-center gap-1">
+            <i class="fa-regular fa-calendar text-[9px] text-slate-400"></i>${escapeHtml(rec.issueDate)}
           </div>
         </td>
-        <td class="px-3 py-3.5 whitespace-nowrap text-right">
-          <span class="inline-flex items-center px-2 py-1 bg-rose-50 border border-rose-200 text-red-700 rounded-md font-mono font-bold text-xs" title="Breakdown duration per machine: ${rec.downtimeMinutes || 0} mins">
-            <i class="fa-regular fa-clock mr-1 text-[10px]"></i> ${rec.downtimeMinutes || 0}m
-          </span>
+        <td class="px-3 py-2.5 align-top max-w-[215px]">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="px-2 py-0.5 bg-slate-900 text-white rounded text-[10px] font-bold leading-tight">${escapeHtml(rec.area)}</span>
+            <span class="text-[10px] text-slate-500 font-semibold truncate max-w-[115px]" title="${escapeHtml(rec.process || 'General')}">${escapeHtml(rec.process || 'General')}</span>
+          </div>
+          ${formatCompactMachineCell(rec)}
         </td>
-        <td class="px-3 py-3.5 whitespace-nowrap text-center">
-          <span class="inline-flex items-center justify-center px-2.5 py-0.5 rounded-full text-xs font-bold font-mono ${Number(rec.affectedMachines || 1) > 1 ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-slate-100 text-slate-700 border border-slate-200'}" title="${rec.affectedMachines || 1} Machine(s) Affected">
-            <i class="fa-solid fa-microchip mr-1 text-[9px] ${Number(rec.affectedMachines || 1) > 1 ? 'text-amber-600' : 'text-slate-400'}"></i>${rec.affectedMachines || 1}
-          </span>
+        <td class="px-3 py-2.5 whitespace-nowrap align-top">
+          <div class="flex flex-col items-start gap-1">
+            ${natureBadge}
+            ${getCategoryBadge(rec.category)}
+          </div>
         </td>
-        <td class="px-3 py-3.5 whitespace-nowrap text-right">
-          <span class="inline-flex items-center px-2 py-1 bg-red-100 border border-red-300 text-red-800 rounded-md font-mono font-black text-xs" title="Total Downtime = ${rec.downtimeMinutes || 0}m x ${rec.affectedMachines || 1} machines = ${rec.totalDowntimeMinutes || ((Number(rec.downtimeMinutes) || 0) * (Number(rec.affectedMachines) || 1))} mins">
-            ${rec.totalDowntimeMinutes || ((Number(rec.downtimeMinutes) || 0) * (Number(rec.affectedMachines) || 1))}m
+        <td class="px-3 py-2.5 whitespace-nowrap text-right align-top">
+          <span class="inline-flex items-center px-2 py-0.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-md font-mono font-black text-xs" title="Total Downtime: ${totalDt} mins (${(totalDt / 60).toFixed(1)} hrs)">
+            <i class="fa-regular fa-clock mr-1 text-[10px]"></i>${totalDt}m
           </span>
+          <div class="text-[10px] font-mono text-slate-500 mt-1">
+            ${affCount > 1 ? `${dtMin}m &times; ${affCount} mach` : `${(totalDt / 60).toFixed(1)} hrs`}
+          </div>
         </td>
-        <td class="px-4 py-3.5 text-xs text-slate-700 max-w-[220px]">
+        <td class="px-3 py-2.5 text-xs text-slate-700 max-w-[240px] align-top">
           <div class="font-semibold text-slate-900 truncate" title="${escapeHtml(rec.issueDetails)}">${escapeHtml(rec.issueDetails)}</div>
-          <div class="text-[11px] text-slate-500 truncate" title="${escapeHtml(rec.actionPlan || 'Troubleshooting done')}">
+          <div class="text-[11px] text-slate-500 truncate mt-0.5" title="${escapeHtml(rec.actionPlan || 'Troubleshooting done')}">
             <i class="fa-solid fa-wrench text-[9px] mr-1 text-slate-400"></i>${escapeHtml(rec.actionPlan || 'Troubleshooting done')}
           </div>
         </td>
-        <td class="px-4 py-3.5 whitespace-nowrap text-xs">
-          <span class="font-bold text-slate-800 flex items-center gap-1.5">
-            <span class="w-5 h-5 rounded-full bg-slate-200 flex items-center justify-center text-[10px] text-slate-700 font-black">
+        <td class="px-3 py-2.5 whitespace-nowrap align-top">
+          <div class="flex items-center gap-1.5 text-[11px] font-bold text-slate-800">
+            <span class="w-4 h-4 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-[9px] font-black shrink-0">
               ${escapeHtml(rec.solvedBy ? rec.solvedBy.charAt(0) : 'T')}
             </span>
-            ${escapeHtml(rec.solvedBy || 'Unassigned')}
-          </span>
+            <span class="truncate max-w-[100px]" title="${escapeHtml(rec.solvedBy || 'Unassigned')}">${escapeHtml(rec.solvedBy || 'Unassigned')}</span>
+          </div>
+          <div class="mt-1">${statusBadge}</div>
         </td>
-        <td class="px-4 py-3.5 whitespace-nowrap">
-          ${statusBadge}
-        </td>
-        <td class="px-4 py-3.5 text-right whitespace-nowrap">
-          <div class="flex items-center justify-end gap-1.5 opacity-90 group-hover:opacity-100">
-            <button onclick="viewRecordDetails('${escapeHtml(rec.id)}')" aria-label="View record ${escapeHtml(rec.id)}" title="View Full Details" class="p-1.5 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded transition-all">
-              <i class="fa-solid fa-eye text-xs"></i>
+        <td class="sticky-actions-col px-3 py-2.5 text-right whitespace-nowrap align-middle" onclick="event.stopPropagation()">
+          <div class="inline-flex items-center justify-end gap-1">
+            <button type="button" onclick="viewRecordDetails('${safeId}')" aria-label="View record ${safeId}" title="View Full Details" class="log-action-btn log-action-view">
+              <i class="fa-solid fa-eye text-[11px]"></i>
             </button>
-            ${(typeof getCurrentUser === "function" && getCurrentUser() && getCurrentUser().role === "ADMIN") ? `
-            <button onclick="loadRecordForEdit('${escapeHtml(rec.id)}')" aria-label="Edit record ${escapeHtml(rec.id)}" title="Edit Entry" class="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded transition-all">
-              <i class="fa-solid fa-pen-to-square text-xs"></i>
+            ${isAdminUser ? `
+            <button type="button" onclick="loadRecordForEdit('${safeId}')" aria-label="Edit record ${safeId}" title="Edit Incident Entry" class="log-action-btn log-action-edit">
+              <i class="fa-solid fa-pen-to-square text-[11px]"></i><span>Edit</span>
             </button>
-            <button onclick="toggleRecordStatus('${escapeHtml(rec.id)}')" aria-label="Toggle status for record ${escapeHtml(rec.id)}" title="Toggle Open/Completed" class="p-1.5 text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 rounded transition-all">
-              <i class="fa-solid fa-arrows-rotate text-xs"></i>
+            <button type="button" onclick="toggleRecordStatus('${safeId}')" aria-label="Toggle status for record ${safeId}" title="${isCompleted ? 'Reopen Incident (Mark Open)' : 'Complete Incident (Mark Completed)'}" class="log-action-btn log-action-toggle">
+              <i class="fa-solid fa-arrows-rotate text-[11px]"></i>
             </button>
-            <button onclick="deleteRecord('${escapeHtml(rec.id)}')" aria-label="Delete record ${escapeHtml(rec.id)}" title="Delete Entry" class="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-all">
-              <i class="fa-solid fa-trash text-xs"></i>
+            <button type="button" onclick="deleteRecord('${safeId}')" aria-label="Delete record ${safeId}" title="Delete Incident Entry" class="log-action-btn log-action-delete">
+              <i class="fa-solid fa-trash-can text-[11px]"></i><span>Delete</span>
             </button>
             ` : ''}
           </div>
@@ -5587,6 +5678,74 @@ function renderRecordsTable() {
       </tr>
     `;
   }).join("");
+
+  if (cardsWrap) {
+    cardsWrap.innerHTML = pageRecords.map((rec) => {
+      const isCompleted = rec.status === "Completed";
+      const dtMin = Number(rec.downtimeMinutes) || 0;
+      const affCount = Number(rec.affectedMachines) || 1;
+      const totalDt = Number(rec.totalDowntimeMinutes) || (dtMin * affCount);
+      const safeId = escapeHtml(rec.id);
+      const statusBadge = isCompleted
+        ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200"><i class="fa-solid fa-check-circle mr-1 text-emerald-600 text-[9px]"></i>Completed</span>`
+        : `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-800 border border-red-200 pulse-red-indicator"><i class="fa-solid fa-triangle-exclamation mr-1 text-red-600 text-[9px]"></i>Open</span>`;
+
+      return `
+        <div onclick="viewRecordDetails('${safeId}')" class="incident-card-item flex flex-col justify-between gap-2.5">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="font-mono text-xs font-black text-slate-900">${safeId}</span>
+                <span class="text-[11px] font-semibold text-slate-500"><i class="fa-regular fa-calendar mr-1 text-[10px]"></i>${escapeHtml(rec.issueDate)}</span>
+                ${statusBadge}
+              </div>
+              <div class="flex items-center gap-1.5 flex-wrap mt-1.5">
+                <span class="px-2 py-0.5 bg-slate-900 text-white rounded text-[10px] font-bold">${escapeHtml(rec.area)}</span>
+                <span class="text-[11px] font-semibold text-slate-500">${escapeHtml(rec.process || 'General')}</span>
+                ${getNatureBadge(rec.nature)}
+                ${getCategoryBadge(rec.category)}
+              </div>
+            </div>
+            <div class="text-right shrink-0">
+              <span class="inline-flex items-center px-2.5 py-1 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg font-mono font-black text-xs">
+                <i class="fa-regular fa-clock mr-1 text-[10px]"></i>${totalDt}m
+              </span>
+              <div class="text-[10px] font-mono text-slate-500 mt-0.5">${affCount > 1 ? `${dtMin}m &times; ${affCount}` : `${(totalDt / 60).toFixed(1)} hrs`}</div>
+            </div>
+          </div>
+
+          <div class="space-y-1">
+            ${formatCompactMachineCell(rec)}
+            <p class="text-xs font-semibold text-slate-900 line-clamp-2 pt-0.5">${escapeHtml(rec.issueDetails)}</p>
+            <p class="text-[11px] text-slate-500 truncate"><i class="fa-solid fa-wrench mr-1 text-[10px] text-slate-400"></i>${escapeHtml(rec.actionPlan || 'Troubleshooting done')}</p>
+          </div>
+
+          <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100" onclick="event.stopPropagation()">
+            <span class="text-[11px] font-bold text-slate-700 flex items-center gap-1.5 truncate">
+              <span class="w-5 h-5 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-[10px] font-black shrink-0">${escapeHtml(rec.solvedBy ? rec.solvedBy.charAt(0) : 'T')}</span>
+              ${escapeHtml(rec.solvedBy || 'Unassigned')}
+            </span>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" onclick="viewRecordDetails('${safeId}')" class="log-action-btn log-action-view">
+                <i class="fa-solid fa-eye text-[11px]"></i><span>View</span>
+              </button>
+              ${isAdminUser ? `
+              <button type="button" onclick="loadRecordForEdit('${safeId}')" class="log-action-btn log-action-edit">
+                <i class="fa-solid fa-pen-to-square text-[11px]"></i><span>Edit</span>
+              </button>
+              <button type="button" onclick="toggleRecordStatus('${safeId}')" title="${isCompleted ? 'Mark Open' : 'Mark Completed'}" class="log-action-btn log-action-toggle">
+                <i class="fa-solid fa-arrows-rotate text-[11px]"></i>
+              </button>
+              <button type="button" onclick="deleteRecord('${safeId}')" class="log-action-btn log-action-delete">
+                <i class="fa-solid fa-trash-can text-[11px]"></i><span>Delete</span>
+              </button>
+              ` : ''}
+            </div>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
 }
 window.renderRecordsTable = renderRecordsTable;
 
@@ -5602,12 +5761,12 @@ window.viewRecordDetails = function(id) {
   const isCompleted = rec.status === "Completed";
   modalContent.innerHTML = `
     <div class="space-y-4">
-      <div class="flex items-center justify-between pb-4 border-b border-slate-200">
-        <div>
+      <div class="flex items-start justify-between gap-3 pb-4 border-b border-slate-200">
+        <div class="min-w-0 flex-1">
           <span class="text-xs font-mono font-bold text-red-600 bg-red-50 px-2 py-1 rounded border border-red-200">${escapeHtml(rec.id)}</span>
-          <h4 class="text-lg font-bold text-slate-900 mt-1">${escapeHtml(rec.machineNo)} - ${escapeHtml(rec.area)}</h4>
+          <h4 class="text-base sm:text-lg font-bold text-slate-900 mt-1.5 break-words leading-snug">${escapeHtml(rec.machineNo)} — ${escapeHtml(rec.area)}</h4>
         </div>
-        <span class="px-3 py-1 rounded-full text-xs font-bold ${isCompleted ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'}">
+        <span class="px-3 py-1 rounded-full text-xs font-bold shrink-0 ${isCompleted ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'}">
           ${escapeHtml(rec.status)}
         </span>
       </div>
@@ -5694,6 +5853,27 @@ window.viewRecordDetails = function(id) {
       </div>
     </div>
   `;
+
+  const modalActionsEl = document.getElementById("detailsModalActions");
+  if (modalActionsEl) {
+    const isAdmin = (typeof getCurrentUser === "function" && getCurrentUser() && getCurrentUser().role === "ADMIN");
+    const safeId = escapeHtml(rec.id);
+    if (isAdmin) {
+      modalActionsEl.innerHTML = `
+        <button type="button" onclick="closeDetailsModal(); loadRecordForEdit('${safeId}');" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors">
+          <i class="fa-solid fa-pen-to-square"></i> Edit Entry
+        </button>
+        <button type="button" onclick="toggleRecordStatus('${safeId}'); viewRecordDetails('${safeId}');" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors">
+          <i class="fa-solid fa-arrows-rotate"></i> ${isCompleted ? "Mark Open" : "Mark Completed"}
+        </button>
+        <button type="button" onclick="closeDetailsModal(); deleteRecord('${safeId}');" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors">
+          <i class="fa-solid fa-trash-can"></i> Delete
+        </button>
+      `;
+    } else {
+      modalActionsEl.innerHTML = "";
+    }
+  }
 
   modal.classList.remove("hidden");
 };
@@ -5848,6 +6028,7 @@ window.toggleRecordStatus = function(id) {
   if (rec.status === "Completed") {
     rec.status = "Open";
     rec.closedDate = "";
+    rec.closedTime = "";
     showToast(`Marked ${id} as OPEN`, "warning");
   } else {
     rec.status = "Completed";
@@ -5855,10 +6036,46 @@ window.toggleRecordStatus = function(id) {
     showToast(`Marked ${id} as COMPLETED`, "success");
   }
 
+  rec.updatedBy = user.name || user.username || "Admin";
   saveToStorage();
+  if (typeof window.saveCloudIncident === "function") {
+    window.saveCloudIncident(rec).catch(e => console.warn("[Supabase] Cloud status toggle warning:", e));
+  }
   renderRecordsTable();
   renderKPIs();
   renderCharts();
+};
+
+let pendingDeleteRecordId = null;
+
+window.closeDeleteRecordModal = function() {
+  pendingDeleteRecordId = null;
+  const modal = document.getElementById("deleteRecordModal");
+  if (modal) modal.classList.add("hidden");
+};
+
+window.confirmDeleteRecordAction = function() {
+  const user = (typeof getCurrentUser === "function") ? getCurrentUser() : null;
+  if (!user || user.role !== "ADMIN") {
+    showToast("Access Denied: Only Administrators can delete incident records.", "error");
+    closeDeleteRecordModal();
+    return;
+  }
+  const id = pendingDeleteRecordId;
+  closeDeleteRecordModal();
+  if (!id) return;
+
+  downtimeRecords = downtimeRecords.filter(r => r.id !== id);
+  window.downtimeRecords = downtimeRecords;
+  saveToStorage();
+  if (typeof window.deleteCloudIncident === "function") {
+    window.deleteCloudIncident(id).catch(e => console.warn("[Supabase] Cloud delete warning:", e));
+  }
+  renderRecordsTable();
+  renderKPIs();
+  renderCharts();
+  updateMaintenanceLogCount();
+  showToast(`Record ${id} permanently deleted.`, "info");
 };
 
 window.deleteRecord = function(id) {
@@ -5867,18 +6084,26 @@ window.deleteRecord = function(id) {
     showToast("Access Denied: Only Administrators can delete incident records.", "error");
     return;
   }
+  const rec = downtimeRecords.find(r => r.id === id);
+  const modal = document.getElementById("deleteRecordModal");
+  const preview = document.getElementById("deleteRecordPreview");
+  if (modal && preview && rec) {
+    pendingDeleteRecordId = id;
+    preview.innerHTML = `
+      <div class="flex items-center justify-between gap-2">
+        <span class="font-mono font-black text-rose-700">${escapeHtml(rec.id)}</span>
+        <span class="text-[11px] font-semibold text-slate-500">${escapeHtml(rec.issueDate)}</span>
+      </div>
+      <div class="font-bold text-slate-800">${escapeHtml(rec.area)} &bull; <span class="font-mono text-rose-600">${escapeHtml(rec.machineNo)}</span></div>
+      <div class="text-slate-600 line-clamp-2">${escapeHtml(rec.issueDetails)}</div>
+    `;
+    modal.classList.remove("hidden");
+    return;
+  }
+  // Fallback if modal element is unavailable
   if (confirm(`Are you sure you want to delete downtime record ${id}?`)) {
-    downtimeRecords = downtimeRecords.filter(r => r.id !== id);
-    window.downtimeRecords = downtimeRecords;
-    saveToStorage();
-    if (typeof window.deleteCloudIncident === "function") {
-      window.deleteCloudIncident(id).catch(e => console.warn("[Supabase] Cloud delete warning:", e));
-    }
-    renderRecordsTable();
-    renderKPIs();
-    renderCharts();
-    updateMaintenanceLogCount();
-    showToast(`Record ${id} removed.`, "info");
+    pendingDeleteRecordId = id;
+    confirmDeleteRecordAction();
   }
 };
 
@@ -12362,6 +12587,7 @@ window.showToast = showToast;
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     if (typeof closeDetailsModal === "function") closeDetailsModal();
+    if (typeof closeDeleteRecordModal === "function") closeDeleteRecordModal();
     if (typeof closeDateExportModal === "function") closeDateExportModal();
     if (typeof closeImportDowntimeModal === "function") closeImportDowntimeModal();
   }

@@ -52,7 +52,7 @@
   
   <!-- Custom Yokohama Theme Stylesheet & Observability Design Tokens -->
   <link rel="stylesheet" href="tokens.css?v=1.0">
-  <link rel="stylesheet" href="styles.css?v=2.4">
+  <link rel="stylesheet" href="styles.css?v=2.5">
   
   <!-- Favicon with new Yokohama Logo -->
   <link rel="icon" type="image/png" href="favicon.png">
@@ -1525,95 +1525,120 @@
 
 
     <!-- =========================================================================
-         SECTION 3: INCIDENT RECORDS LOG & INTERACTIVE TABLE
+         SECTION 3: INCIDENT RECORDS LOG & INTERACTIVE TABLE (CHROME & EDGE OPTIMIZED)
          ========================================================================= -->
-    <section id="table-section" class="card-modern p-6 bg-white shadow-xl">
+    <section id="table-section" class="card-modern p-4 sm:p-5 bg-white shadow-xl">
       
-      <!-- Table Header with Proper Positioned Export Buttons -->
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-200 gap-4">
+      <!-- Table Header with Clean Wrapping Export Buttons -->
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between pb-3.5 border-b border-slate-200 gap-3">
         
-        <div>
-          <div class="flex items-center gap-2">
-            <span class="inline-block w-2.5 h-6 bg-[#E60012] rounded-sm"></span>
-            <h3 class="text-xl font-black text-slate-900 tracking-tight uppercase">
-              PLANT IT DOWNTIME INCIDENT LOGS
-            </h3>
-            <span id="recordCountBadge" class="ml-2 px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-900 text-white font-mono">
-              0 Incidents
-            </span>
-          </div>
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <span class="inline-block w-2 h-6 bg-[#E60012] rounded-sm shrink-0"></span>
+          <h3 class="text-lg sm:text-xl font-black text-slate-900 tracking-tight uppercase">
+            Plant IT Downtime Incident Logs
+          </h3>
+          <span id="recordCountBadge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-900 text-white font-mono">
+            0 Incidents
+          </span>
           <span id="showingInfo" class="hidden"></span>
         </div>
 
-        <!-- Downside Export Buttons & Logs Maintenance (Admin Only) -->
-        <div id="tableExportButtons" class="hidden flex items-center gap-2 sm:ml-auto">
-          <button type="button" id="btnImportDowntimeExcel" onclick="openImportDowntimeModal()" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-violet-600 hover:bg-violet-700 text-white flex items-center gap-1.5 shadow-sm transition-all border border-violet-700 active:scale-95 cursor-pointer" title="Import Downtime Entry Excel file">
-            <i class="fa-solid fa-file-import text-violet-100 text-sm"></i>
-            <span>Import Downtime Excel</span>
+        <!-- Export Buttons & Logs Maintenance (Admin / Supervisor) -->
+        <div id="tableExportButtons" class="hidden flex flex-wrap items-center gap-1.5 lg:ml-auto">
+          <button type="button" id="btnImportDowntimeExcel" onclick="openImportDowntimeModal()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-violet-600 hover:bg-violet-700 text-white inline-flex items-center gap-1.5 shadow-xs transition-all border border-violet-700 active:scale-95 cursor-pointer" title="Import Downtime Entry Excel file">
+            <i class="fa-solid fa-file-import text-violet-100 text-xs"></i>
+            <span>Import Excel</span>
           </button>
-          <button type="button" id="btnEmptyIncidentLogs" onclick="clearAllIncidentLogs()" class="hidden px-3.5 py-2 rounded-lg text-xs font-bold bg-white hover:bg-rose-50 text-slate-600 hover:text-rose-600 flex items-center gap-1.5 shadow-2xs transition-all border border-slate-200 hover:border-rose-300 active:scale-95 cursor-pointer" title="Empty all downtime incident logs">
+          <button type="button" id="btnEmptyIncidentLogs" onclick="clearAllIncidentLogs()" class="hidden px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-white hover:bg-rose-50 text-slate-600 hover:text-rose-600 inline-flex items-center gap-1.5 shadow-2xs transition-all border border-slate-200 hover:border-rose-300 active:scale-95 cursor-pointer" title="Empty all downtime incident logs">
             <i class="fa-solid fa-trash-can text-rose-500 text-xs"></i>
             <span>Empty Logs</span>
           </button>
-          <button type="button" onclick="openDateExportModal()" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white flex items-center gap-1.5 shadow-sm transition-all border border-slate-800 active:scale-95" title="Choose specific Date or Month to export">
-            <i class="fa-regular fa-calendar-days text-amber-400 text-sm"></i>
-            <span>Choose Date / Month</span>
+          <button type="button" onclick="openDateExportModal()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 hover:bg-slate-800 text-white inline-flex items-center gap-1.5 shadow-xs transition-all border border-slate-800 active:scale-95 cursor-pointer" title="Choose specific Date or Month to export">
+            <i class="fa-regular fa-calendar-days text-amber-400 text-xs"></i>
+            <span>Date Export</span>
           </button>
-          <button type="button" onclick="exportToExcel()" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 shadow-sm transition-all border border-emerald-700 active:scale-95" title="Export Excel (.xlsx) with Executive Dashboard (Sheet 1), Incident Logs & Uptime Matrix">
-            <i class="fa-solid fa-file-excel text-emerald-100 text-sm"></i>
-            <span>Export Excel (.xlsx)</span>
+          <button type="button" onclick="exportToExcel()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white inline-flex items-center gap-1.5 shadow-xs transition-all border border-emerald-700 active:scale-95 cursor-pointer" title="Export Excel (.xlsx) with Executive Dashboard (Sheet 1), Incident Logs & Uptime Matrix">
+            <i class="fa-solid fa-file-excel text-emerald-100 text-xs"></i>
+            <span>Excel (.xlsx)</span>
           </button>
-          <button type="button" onclick="exportToCSV()" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white flex items-center gap-1.5 shadow-sm transition-all border border-blue-700 active:scale-95" title="Export CSV for selected or active period">
-            <i class="fa-solid fa-file-csv text-blue-100 text-sm"></i>
-            <span>Export CSV</span>
+          <button type="button" onclick="exportToCSV()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-blue-600 hover:bg-blue-700 text-white inline-flex items-center gap-1.5 shadow-xs transition-all border border-blue-700 active:scale-95 cursor-pointer" title="Export CSV for selected or active period">
+            <i class="fa-solid fa-file-csv text-blue-100 text-xs"></i>
+            <span>CSV</span>
           </button>
         </div>
 
       </div>
 
-      <!-- Search & Filter Controls Toolbar -->
-      <div class="flex flex-wrap items-center gap-2.5 py-3 border-b border-slate-100">
+      <!-- Primary Quick Search, Date, Status & View Mode Bar -->
+      <div class="flex flex-wrap items-center gap-2 py-3 border-b border-slate-100">
         
         <!-- Search Box -->
-        <div class="relative min-w-[200px] flex-1 sm:flex-none">
-          <input type="text" id="tableSearch" placeholder="Search machine, issue, tech..." class="form-input-modern pl-9 py-2 text-xs">
+        <div class="relative min-w-[210px] flex-1 max-w-sm">
+          <input type="text" id="tableSearch" placeholder="Search ID, machine, issue, tech..." class="form-input-modern pl-9 py-1.5 text-xs">
           <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
         </div>
 
         <!-- Date-Wise Filter -->
-        <div class="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 shadow-xs">
+        <div class="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 shadow-2xs">
           <i class="fa-regular fa-calendar-days text-[#E60012] text-xs"></i>
-          <span class="text-[11px] font-bold text-slate-600 uppercase">Date:</span>
-          <input type="date" id="filterDate" class="bg-white border border-slate-200 rounded px-1.5 py-0.5 text-xs font-semibold text-slate-800 outline-none cursor-pointer" title="Filter by date (From)">
+          <input type="date" id="filterDate" class="bg-white border border-slate-200 rounded px-1.5 py-0.5 text-[11px] font-semibold text-slate-800 outline-none cursor-pointer" title="Filter by date (From)">
           <span class="text-[10px] font-bold text-slate-400">to</span>
-          <input type="date" id="filterDateTo" class="bg-white border border-slate-200 rounded px-1.5 py-0.5 text-xs font-semibold text-slate-800 outline-none cursor-pointer" title="Filter by date (To, optional)">
-          <button type="button" id="btnClearDateFilter" class="text-slate-400 hover:text-red-600 text-xs ml-0.5" title="Clear Date Filter">
+          <input type="date" id="filterDateTo" class="bg-white border border-slate-200 rounded px-1.5 py-0.5 text-[11px] font-semibold text-slate-800 outline-none cursor-pointer" title="Filter by date (To, optional)">
+          <button type="button" id="btnClearDateFilter" class="text-slate-400 hover:text-red-600 text-xs ml-0.5 cursor-pointer" title="Clear Date Filter">
             <i class="fa-solid fa-circle-xmark"></i>
           </button>
         </div>
 
-        <!-- Category Filter -->
-        <select id="filterCategory" class="form-input-modern py-2 text-xs w-auto font-semibold">
-          <option value="ALL">All Categories</option>
-          <!-- Dynamically populated from downtimeRecords in app.js -->
-        </select>
-
-        <!-- Nature Filter (UI-01: Populated dynamically strictly from Master Natures) -->
-        <select id="filterNature" class="form-input-modern py-2 text-xs w-auto font-semibold">
-          <option value="ALL">All Natures</option>
-        </select>
-
         <!-- Status Filter -->
-        <select id="filterStatus" class="form-input-modern py-2 text-xs w-auto font-semibold">
+        <select id="filterStatus" class="form-input-modern py-1.5 text-xs w-auto font-semibold">
           <option value="ALL">All Status</option>
           <option value="Completed">Completed</option>
           <option value="Open">Open</option>
         </select>
 
+        <!-- View Mode Switcher: Compact Table vs Easy Cards -->
+        <div class="inline-flex items-center rounded-lg bg-slate-100 p-0.5 border border-slate-200 text-xs" role="group" aria-label="Incident view mode">
+          <button type="button" id="btnLogViewTable" onclick="setIncidentLogViewMode('table')" class="px-2.5 py-1 rounded-md text-[11px] font-bold bg-white text-slate-900 shadow-2xs inline-flex items-center gap-1.5 transition-all cursor-pointer" title="Compact full-fit Table view">
+            <i class="fa-solid fa-table-list text-indigo-600"></i> Table
+          </button>
+          <button type="button" id="btnLogViewCards" onclick="setIncidentLogViewMode('cards')" class="px-2.5 py-1 rounded-md text-[11px] font-bold text-slate-600 hover:text-slate-900 inline-flex items-center gap-1.5 transition-all cursor-pointer" title="Easy-read Card view with large Edit/Delete buttons">
+            <i class="fa-solid fa-grip text-slate-500"></i> Cards
+          </button>
+        </div>
+
+        <!-- Toggle More Filters Button -->
+        <button type="button" id="btnToggleAdvancedFilters" onclick="toggleAdvancedTableFilters()" class="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition-all inline-flex items-center gap-1.5 cursor-pointer" title="Show or hide Area, Machine, Category, Process & Tech filters">
+          <i class="fa-solid fa-sliders text-[11px]"></i>
+          <span>Filters</span>
+          <span id="activeFilterCountBadge" class="hidden px-1.5 py-0.2 rounded-full text-[10px] bg-indigo-600 text-white font-mono">0</span>
+        </button>
+
+        <!-- Reset All Filters Button -->
+        <button type="button" id="btnResetTableFilters" onclick="resetAllTableFilters()" class="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 border border-slate-200 transition-all inline-flex items-center gap-1.5 cursor-pointer ml-auto" title="Clear all active search and filters">
+          <i class="fa-solid fa-filter-circle-xmark text-slate-500"></i>
+          <span>Reset</span>
+        </button>
+
+      </div>
+
+      <!-- Secondary Advanced Filters Row (Compact & Collapsible) -->
+      <div id="advancedTableFiltersRow" class="flex flex-wrap items-center gap-2 py-2.5 border-b border-slate-100 bg-slate-50/60 px-2.5 rounded-lg mt-2">
+        
+        <!-- Category Filter -->
+        <select id="filterCategory" class="form-input-modern py-1.5 text-xs w-auto font-semibold">
+          <option value="ALL">All Categories</option>
+          <!-- Dynamically populated from downtimeRecords in app.js -->
+        </select>
+
+        <!-- Nature Filter (UI-01: Populated dynamically strictly from Master Natures) -->
+        <select id="filterNature" class="form-input-modern py-1.5 text-xs w-auto font-semibold">
+          <option value="ALL">All Natures</option>
+        </select>
+
         <!-- MULTI-SELECT 1: Machine Code Filter (Select All, Unselect All, Search) -->
         <div class="relative" id="dropdownMachineFilterWrapper">
-          <button type="button" id="btnToggleMachineDropdown" onclick="toggleMultiSelectDropdown('machine', event)" class="form-input-modern py-1.5 px-3 text-xs w-auto font-semibold flex items-center justify-between gap-2 bg-white hover:bg-slate-50 border border-slate-200 shadow-xs cursor-pointer select-none">
-            <span class="flex items-center gap-1.5 truncate max-w-[150px]">
+          <button type="button" id="btnToggleMachineDropdown" onclick="toggleMultiSelectDropdown('machine', event)" class="form-input-modern py-1.5 px-2.5 text-xs w-auto font-semibold flex items-center justify-between gap-2 bg-white hover:bg-slate-50 border border-slate-200 shadow-2xs cursor-pointer select-none">
+            <span class="flex items-center gap-1.5 truncate max-w-[145px]">
               <i class="fa-solid fa-industry text-[#E60012] text-xs"></i>
               <span id="labelMachineFilter">All Machine Codes</span>
             </span>
@@ -1621,25 +1646,18 @@
           </button>
           <!-- Popover Panel -->
           <div id="panelMachineDropdown" class="hidden absolute left-0 top-full mt-1.5 w-72 bg-white rounded-xl shadow-2xl border border-slate-200 z-50 p-3 space-y-2">
-            <!-- Search Inside Dropdown -->
             <div class="relative">
               <input type="text" id="searchMachineInDropdown" oninput="filterMachineListInDropdown()" placeholder="Search machine code or name..." class="form-input-modern pl-8 py-1.5 text-xs w-full">
               <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
             </div>
-            <!-- Action Buttons: Select All / Unselect All -->
             <div class="flex items-center justify-between pt-1 border-b border-slate-100 pb-1.5 text-xs">
               <div class="flex items-center gap-2">
-                <button type="button" onclick="selectAllMachines(true)" class="text-[11px] font-bold text-blue-600 hover:text-blue-800 transition-colors cursor-pointer">
-                  Select All
-                </button>
+                <button type="button" onclick="selectAllMachines(true)" class="text-[11px] font-bold text-blue-600 hover:text-blue-800 transition-colors cursor-pointer">Select All</button>
                 <span class="text-slate-300">|</span>
-                <button type="button" onclick="selectAllMachines(false)" class="text-[11px] font-bold text-slate-500 hover:text-red-600 transition-colors cursor-pointer">
-                  Unselect All
-                </button>
+                <button type="button" onclick="selectAllMachines(false)" class="text-[11px] font-bold text-slate-500 hover:text-red-600 transition-colors cursor-pointer">Unselect All</button>
               </div>
               <span id="badgeMachineSelectionCount" class="text-[10px] font-mono font-bold text-slate-500 px-1.5 py-0.5 rounded bg-slate-100">All</span>
             </div>
-            <!-- Scrollable Checkbox List -->
             <div id="listMachineCheckboxes" class="max-h-56 overflow-y-auto space-y-0.5 pr-1 divide-y divide-slate-50 text-xs">
               <!-- Dynamically populated in app.js -->
             </div>
@@ -1648,34 +1666,26 @@
 
         <!-- MULTI-SELECT 2: Area / Plant Filter (Select All, Unselect All, Search) -->
         <div class="relative" id="dropdownAreaFilterWrapper">
-          <button type="button" id="btnToggleAreaDropdown" onclick="toggleMultiSelectDropdown('area', event)" class="form-input-modern py-1.5 px-3 text-xs w-auto font-semibold flex items-center justify-between gap-2 bg-white hover:bg-slate-50 border border-slate-200 shadow-xs cursor-pointer select-none">
-            <span class="flex items-center gap-1.5 truncate max-w-[150px]">
+          <button type="button" id="btnToggleAreaDropdown" onclick="toggleMultiSelectDropdown('area', event)" class="form-input-modern py-1.5 px-2.5 text-xs w-auto font-semibold flex items-center justify-between gap-2 bg-white hover:bg-slate-50 border border-slate-200 shadow-2xs cursor-pointer select-none">
+            <span class="flex items-center gap-1.5 truncate max-w-[140px]">
               <i class="fa-solid fa-building-flag text-[#E60012] text-xs"></i>
               <span id="labelAreaFilter">All Area / Plants</span>
             </span>
             <i class="fa-solid fa-chevron-down text-[10px] text-slate-400"></i>
           </button>
-          <!-- Popover Panel -->
           <div id="panelAreaDropdown" class="hidden absolute left-0 top-full mt-1.5 w-64 bg-white rounded-xl shadow-2xl border border-slate-200 z-50 p-3 space-y-2">
-            <!-- Search Inside Dropdown -->
             <div class="relative">
               <input type="text" id="searchAreaInDropdown" oninput="filterAreaListInDropdown()" placeholder="Search area/plant..." class="form-input-modern pl-8 py-1.5 text-xs w-full">
               <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
             </div>
-            <!-- Action Buttons: Select All / Unselect All -->
             <div class="flex items-center justify-between pt-1 border-b border-slate-100 pb-1.5 text-xs">
               <div class="flex items-center gap-2">
-                <button type="button" onclick="selectAllAreas(true)" class="text-[11px] font-bold text-blue-600 hover:text-blue-800 transition-colors cursor-pointer">
-                  Select All
-                </button>
+                <button type="button" onclick="selectAllAreas(true)" class="text-[11px] font-bold text-blue-600 hover:text-blue-800 transition-colors cursor-pointer">Select All</button>
                 <span class="text-slate-300">|</span>
-                <button type="button" onclick="selectAllAreas(false)" class="text-[11px] font-bold text-slate-500 hover:text-red-600 transition-colors cursor-pointer">
-                  Unselect All
-                </button>
+                <button type="button" onclick="selectAllAreas(false)" class="text-[11px] font-bold text-slate-500 hover:text-red-600 transition-colors cursor-pointer">Unselect All</button>
               </div>
               <span id="badgeAreaSelectionCount" class="text-[10px] font-mono font-bold text-slate-500 px-1.5 py-0.5 rounded bg-slate-100">All</span>
             </div>
-            <!-- Scrollable Checkbox List -->
             <div id="listAreaCheckboxes" class="max-h-56 overflow-y-auto space-y-0.5 pr-1 divide-y divide-slate-50 text-xs">
               <!-- Dynamically populated in app.js -->
             </div>
@@ -1688,83 +1698,66 @@
         </select>
 
         <!-- Process Filter -->
-        <select id="filterProcess" class="form-input-modern py-2 text-xs w-auto font-semibold">
+        <select id="filterProcess" class="form-input-modern py-1.5 text-xs w-auto font-semibold">
           <option value="ALL">All Processes</option>
-          <!-- Dynamically populated from YOKOHAMA_PROCESSES in app.js -->
         </select>
 
         <!-- Responsible Person Filter -->
-        <select id="filterTechnician" class="form-input-modern py-2 text-xs w-auto font-semibold">
-          <option value="ALL">All Responsible Persons</option>
-          <!-- Dynamically populated from DEFAULT_TECHNICIANS in app.js -->
+        <select id="filterTechnician" class="form-input-modern py-1.5 text-xs w-auto font-semibold">
+          <option value="ALL">All Responsible</option>
         </select>
 
         <!-- Criticality Filter -->
-        <select id="filterCritical" class="form-input-modern py-2 text-xs w-auto font-semibold" title="Filter by Machine Criticality">
+        <select id="filterCritical" class="form-input-modern py-1.5 text-xs w-auto font-semibold" title="Filter by Machine Criticality">
           <option value="ALL">All Criticality</option>
-          <option value="Yes">Critical Only (Yes)</option>
-          <option value="No">Standard Only (No)</option>
+          <option value="Yes">Critical Only</option>
+          <option value="No">Standard Only</option>
         </select>
-
-        <!-- Reset All Filters Button -->
-        <button type="button" id="btnResetTableFilters" onclick="resetAllTableFilters()" class="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 border border-slate-200 transition-all flex items-center gap-1.5 cursor-pointer ml-auto" title="Clear all active search and filters">
-          <i class="fa-solid fa-filter-circle-xmark text-slate-500"></i>
-          <span>Reset Filters</span>
-        </button>
 
       </div>
 
       <!-- Date-Wise Category Telemetry Strip -->
-      <div id="tableCategoryStrip" class="flex flex-wrap items-center justify-between gap-2 py-2.5 px-3 bg-slate-50 border-b border-slate-200 text-xs rounded-t-lg mt-3">
+      <div id="tableCategoryStrip" class="flex flex-wrap items-center justify-between gap-2 py-2 px-3 bg-slate-50 border border-slate-200 text-xs rounded-t-xl mt-3">
         <div class="flex flex-wrap items-center gap-1.5">
           <span class="font-bold text-slate-800 flex items-center gap-1.5 text-[11px] uppercase tracking-wider">
-            <i class="fa-solid fa-layer-group text-[#E60012]"></i> Category Breakdown:
+            <i class="fa-solid fa-layer-group text-[#E60012]"></i> Category:
           </span>
           <div id="categoryBadgesStrip" class="flex flex-wrap items-center gap-1.5">
             <!-- Dynamically populated by updateTableCategoryStrip() -->
           </div>
         </div>
-        <div id="dateFilterActiveIndicator" class="text-[11px] font-semibold text-slate-600 bg-white border border-slate-200 px-2.5 py-1 rounded shadow-2xs whitespace-nowrap">
-          <i class="fa-regular fa-calendar text-slate-400 mr-1"></i> All Dates
+        <div class="flex items-center gap-2">
+          <span class="hidden xl:inline-flex items-center gap-1 text-[10px] font-semibold text-slate-400">
+            <i class="fa-regular fa-hand-pointer text-indigo-400"></i> Click row to inspect
+          </span>
+          <div id="dateFilterActiveIndicator" class="text-[11px] font-semibold text-slate-600 bg-white border border-slate-200 px-2.5 py-0.5 rounded-md shadow-2xs whitespace-nowrap">
+            <i class="fa-regular fa-calendar text-slate-400 mr-1"></i> All Dates
+          </div>
         </div>
       </div>
 
-      <!-- Responsive Table Container -->
-      <div class="overflow-x-auto rounded-b-lg border-x border-b border-slate-200">
-        <table class="w-full text-left border-collapse">
+      <!-- Responsive Zero-Overflow Table Container (Sticky Header + Sticky Actions on Chrome/Edge) -->
+      <div id="recordsTableScrollWrap" class="incident-table-scroll overflow-x-auto border-x border-b border-slate-200">
+        <table class="incident-log-table text-left">
           <thead>
-            <tr class="bg-slate-900 text-white text-[11px] uppercase tracking-wider font-bold">
-              <th class="px-4 py-3 font-bold cursor-pointer hover:bg-slate-800 transition-colors" onclick="sortTable('id')" title="Click to sort by Incident ID">
-                Incident ID <i id="sortIcon-id" class="fa-solid fa-sort text-[10px] ml-1 text-slate-400"></i>
+            <tr class="text-[11px] uppercase tracking-wider font-bold">
+              <th class="px-3 py-2.5 font-bold cursor-pointer hover:bg-slate-800 transition-colors" onclick="sortTable('date')" title="Sort by Date (Newest / Oldest)">
+                Ticket / Date <i id="sortIcon-date" class="fa-solid fa-sort-down text-[10px] ml-1 text-red-400"></i>
               </th>
-              <th class="px-4 py-3 font-bold cursor-pointer hover:bg-slate-800 transition-colors" onclick="sortTable('date')" title="Click to sort by Issue Date">
-                Issue Date <i id="sortIcon-date" class="fa-solid fa-sort-down text-[10px] ml-1 text-red-400"></i>
+              <th class="px-3 py-2.5 font-bold cursor-pointer hover:bg-slate-800 transition-colors" onclick="sortTable('area')" title="Sort by Area / Plant">
+                Area &amp; Machine <i id="sortIcon-area" class="fa-solid fa-sort text-[10px] ml-1 text-slate-400"></i>
               </th>
-              <th class="px-4 py-3 font-bold cursor-pointer hover:bg-slate-800 transition-colors" onclick="sortTable('nature')" title="Click to sort by Nature">
-                Nature <i id="sortIcon-nature" class="fa-solid fa-sort text-[10px] ml-1 text-slate-400"></i>
+              <th class="px-3 py-2.5 font-bold cursor-pointer hover:bg-slate-800 transition-colors" onclick="sortTable('category')" title="Sort by Category">
+                Type &amp; Category <i id="sortIcon-category" class="fa-solid fa-sort text-[10px] ml-1 text-slate-400"></i>
               </th>
-              <th class="px-4 py-3 font-bold cursor-pointer hover:bg-slate-800 transition-colors" onclick="sortTable('category')" title="Click to sort by Category">
-                Category <i id="sortIcon-category" class="fa-solid fa-sort text-[10px] ml-1 text-slate-400"></i>
+              <th class="px-3 py-2.5 font-bold cursor-pointer hover:bg-slate-800 transition-colors text-right" onclick="sortTable('totalDowntime')" title="Sort by Total Downtime">
+                Downtime <i id="sortIcon-totalDowntime" class="fa-solid fa-sort text-[10px] ml-1 text-slate-400"></i>
               </th>
-              <th class="px-4 py-3 font-bold cursor-pointer hover:bg-slate-800 transition-colors" onclick="sortTable('area')" title="Click to sort by Area">
-                Area <i id="sortIcon-area" class="fa-solid fa-sort text-[10px] ml-1 text-slate-400"></i>
+              <th class="px-3 py-2.5 font-bold">Issue &amp; Action Plan</th>
+              <th class="px-3 py-2.5 font-bold cursor-pointer hover:bg-slate-800 transition-colors" onclick="sortTable('tech')" title="Sort by Responsible Person">
+                Owner &amp; Status <i id="sortIcon-tech" class="fa-solid fa-sort text-[10px] ml-1 text-slate-400"></i>
               </th>
-              <th class="px-4 py-3 font-bold">Machine Code</th>
-              <th class="px-3 py-3 font-bold cursor-pointer hover:bg-slate-800 transition-colors text-right" onclick="sortTable('downtime')" title="Click to sort by Downtime Min per machine">
-                Downtime Min <i id="sortIcon-downtime" class="fa-solid fa-sort text-[10px] ml-1 text-slate-400"></i>
-              </th>
-              <th class="px-3 py-3 font-bold cursor-pointer hover:bg-slate-800 transition-colors text-center" onclick="sortTable('affected')" title="Click to sort by Number of machines affected">
-                Machines Affected <i id="sortIcon-affected" class="fa-solid fa-sort text-[10px] ml-1 text-slate-400"></i>
-              </th>
-              <th class="px-3 py-3 font-bold cursor-pointer hover:bg-slate-800 transition-colors text-right" onclick="sortTable('totalDowntime')" title="Click to sort by Total Downtime Mins">
-                Total DT Mins <i id="sortIcon-totalDowntime" class="fa-solid fa-sort text-[10px] ml-1 text-slate-400"></i>
-              </th>
-              <th class="px-4 py-3 font-bold">Issue Details</th>
-              <th class="px-4 py-3 font-bold cursor-pointer hover:bg-slate-800 transition-colors" onclick="sortTable('tech')" title="Click to sort by Responsible Person">
-                Responsible Person <i id="sortIcon-tech" class="fa-solid fa-sort text-[10px] ml-1 text-slate-400"></i>
-              </th>
-              <th class="px-4 py-3 font-bold">Status</th>
-              <th class="px-4 py-3 font-bold text-right">Actions</th>
+              <th class="sticky-actions-col px-3 py-2.5 font-bold text-right">Actions</th>
             </tr>
           </thead>
           <tbody id="recordsTableBody" class="divide-y divide-slate-200 text-xs bg-white">
@@ -1773,15 +1766,31 @@
         </table>
       </div>
 
-      <!-- Table Pagination Bar (BUG-13 & Task 4: 50 rows per page with Next/Prev) -->
-      <div id="recordsTablePagination" class="flex flex-col sm:flex-row items-center justify-between px-4 py-3 bg-white border border-t-0 border-slate-200 rounded-b-xl text-xs gap-2">
-        <div class="text-slate-500 font-medium" id="tablePaginationText">Showing 0 entries</div>
+      <!-- Easy-Read Cards Grid Container (Alternative View for Effortless Viewing & Editing) -->
+      <div id="recordsCardsContainer" class="hidden grid grid-cols-1 md:grid-cols-2 gap-3 p-3 bg-slate-50/70 border-x border-b border-slate-200">
+        <!-- Populated dynamically when Cards View is active -->
+      </div>
+
+      <!-- Table Pagination Bar -->
+      <div id="recordsTablePagination" class="flex flex-col sm:flex-row items-center justify-between px-4 py-2.5 bg-white border border-t-0 border-slate-200 rounded-b-xl text-xs gap-2">
+        <div class="flex items-center gap-3 flex-wrap">
+          <div class="text-slate-500 font-medium" id="tablePaginationText">Showing 0 entries</div>
+          <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
+            <span>Rows:</span>
+            <select id="tablePageSizeSelect" onchange="setTablePageSize(this.value)" class="bg-slate-50 border border-slate-200 rounded-md px-2 py-0.5 text-xs font-bold text-slate-700 cursor-pointer">
+              <option value="15">15</option>
+              <option value="25" selected>25</option>
+              <option value="50">50</option>
+              <option value="100">100</option>
+            </select>
+          </label>
+        </div>
         <div class="flex items-center gap-2" id="tablePaginationButtons">
-          <button type="button" id="btnTablePrev" onclick="setTablePage(tableCurrentPage - 1)" class="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 font-bold text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors" disabled>
+          <button type="button" id="btnTablePrev" onclick="setTablePage(tableCurrentPage - 1)" class="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 font-bold text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer" disabled>
             <i class="fa-solid fa-chevron-left mr-1 text-[10px]"></i> Previous
           </button>
           <span id="tablePageIndicator" class="px-2.5 py-1 rounded bg-slate-100 font-mono font-bold text-slate-800">Page 1 of 1</span>
-          <button type="button" id="btnTableNext" onclick="setTablePage(tableCurrentPage + 1)" class="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 font-bold text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors" disabled>
+          <button type="button" id="btnTableNext" onclick="setTablePage(tableCurrentPage + 1)" class="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 font-bold text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer" disabled>
             Next <i class="fa-solid fa-chevron-right ml-1 text-[10px]"></i>
           </button>
         </div>
@@ -2377,27 +2386,56 @@
   <!-- =========================================================================
        MODAL: FULL RECORD DETAILS VIEWER (UI-06: Accessible Dialog)
        ========================================================================= -->
-  <div id="detailsModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="detailsModalTitle">
-    <div class="bg-white rounded-2xl shadow-2xl max-w-xl w-full p-6 relative border-t-4 border-[#E60012] animate-scale-up" onclick="event.stopPropagation()">
+  <div id="detailsModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="detailsModalTitle" onclick="closeDetailsModal()">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-xl w-full max-h-[88vh] flex flex-col p-5 sm:p-6 relative border-t-4 border-[#E60012] animate-scale-up" onclick="event.stopPropagation()">
       
-      <button onclick="closeDetailsModal()" class="absolute right-4 top-4 text-slate-400 hover:text-slate-800 p-2 rounded-lg" aria-label="Close dialog">
+      <button type="button" onclick="closeDetailsModal()" class="absolute right-4 top-4 text-slate-400 hover:text-slate-800 p-2 rounded-lg cursor-pointer" aria-label="Close dialog">
         <i class="fa-solid fa-xmark text-lg"></i>
       </button>
 
-      <div class="pb-3 border-b border-slate-100 mb-3">
+      <div class="pb-3 border-b border-slate-100 mb-3 shrink-0">
         <span id="detailsModalTitle" class="text-xs font-bold text-slate-400 font-mono">PLANT IT DOWNTIME TICKET</span>
       </div>
 
-      <div id="modalDetailsContent">
+      <div id="modalDetailsContent" class="overflow-y-auto pr-1 flex-1">
         <!-- Injected via JavaScript -->
       </div>
 
-      <div class="mt-6 pt-4 border-t border-slate-200 flex justify-end gap-2">
-        <button onclick="closeDetailsModal()" class="btn-yoko-black text-xs py-2 px-5">
+      <div class="mt-4 pt-3.5 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div id="detailsModalActions" class="flex flex-wrap items-center gap-2">
+          <!-- Admin quick Edit / Toggle / Delete buttons injected via JS -->
+        </div>
+        <button type="button" onclick="closeDetailsModal()" class="btn-yoko-black text-xs py-2 px-5 ml-auto cursor-pointer">
           Close
         </button>
       </div>
 
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL: SAFE IN-APP DELETE RECORD CONFIRMATION (CHROME & EDGE FRIENDLY)
+       ========================================================================= -->
+  <div id="deleteRecordModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="deleteRecordModalTitle" onclick="closeDeleteRecordModal()">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 relative border-t-4 border-rose-600 animate-scale-up" onclick="event.stopPropagation()">
+      <div class="flex items-start gap-3.5">
+        <div class="w-11 h-11 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+          <i class="fa-solid fa-trash-can text-lg"></i>
+        </div>
+        <div class="min-w-0 flex-1">
+          <h4 id="deleteRecordModalTitle" class="text-base font-black text-slate-900">Delete Incident Record?</h4>
+          <p class="text-xs text-slate-500 mt-1">This permanently removes the record from both the portal and cloud database.</p>
+          <div id="deleteRecordPreview" class="mt-3 p-3 rounded-xl bg-rose-50/70 border border-rose-200 text-xs space-y-1"></div>
+        </div>
+      </div>
+      <div class="mt-5 flex items-center justify-end gap-2">
+        <button type="button" onclick="closeDeleteRecordModal()" class="px-4 py-2 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer transition-colors">
+          Cancel
+        </button>
+        <button type="button" id="btnConfirmDeleteRecord" onclick="confirmDeleteRecordAction()" class="px-4 py-2 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-sm cursor-pointer inline-flex items-center gap-1.5 transition-colors">
+          <i class="fa-solid fa-trash-can text-[11px]"></i> Yes, Delete Record
+        </button>
+      </div>
     </div>
   </div>
 
@@ -2755,7 +2793,7 @@
   </footer>
 
   <!-- Application Logic -->
-  <script src="app.js?v=6.3"></script>
+  <script src="app.js?v=6.4"></script>
   <!-- Enterprise Observability & Advanced Visualizations Engine -->
   <script src="observability-dashboard.js?v=1.0"></script>
 
