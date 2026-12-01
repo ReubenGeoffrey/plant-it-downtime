@@ -479,21 +479,21 @@ window.setSpeedometerColor = function(theme) {
     const btn = document.getElementById(`speedo-btn-${t}`);
     if (btn) {
       if (t === theme) {
-        btn.classList.add("ring-2", "ring-slate-900", "scale-125");
+        btn.classList.add("is-active");
       } else {
-        btn.classList.remove("ring-2", "ring-slate-900", "scale-125");
+        btn.classList.remove("is-active");
       }
     }
   });
   renderCharts();
   const names = {
-    multi: "Car Tachometer (Multi-Color)",
-    red: "Sport Red",
-    cyan: "Electric Cyan",
-    emerald: "Eco Green",
-    amber: "Racing Amber"
+    multi: "Prism Spectrum (Multi-Color)",
+    red: "Yokohama Crimson",
+    cyan: "Cyber Cyan",
+    emerald: "Emerald Pulse",
+    amber: "Solar Gold"
   };
-  showToast(`Speedometer theme: ${names[theme] || theme}`, "info");
+  showToast(`Gauge theme: ${names[theme] || theme}`, "info");
 };
 
 // --- Timestamp & Shift Auto-Tracking (MATH-04) ---
@@ -6418,18 +6418,470 @@ function renderKPIs() {
 }
 window.renderKPIs = renderKPIs;
 
-// --- Chart.js Visualizations (Speedometer, Availability FY, Area, Process, Day, Process DT, Category Pie) ---
+// --- Curated Multi-Color Telemetry Palettes & Precision Radial Gauge Helpers ---
+const MODERN_CHART_PALETTE = [
+  { top: "#6366F1", bottom: "#4338CA", border: "#4F46E5", hover: "#818CF8" }, // Indigo
+  { top: "#3B82F6", bottom: "#1D4ED8", border: "#2563EB", hover: "#60A5FA" }, // Electric Blue
+  { top: "#06B6D4", bottom: "#0E7490", border: "#0891B2", hover: "#22D3EE" }, // Cyan
+  { top: "#14B8A6", bottom: "#0F766E", border: "#0D9488", hover: "#2DD4BF" }, // Teal
+  { top: "#10B981", bottom: "#047857", border: "#059669", hover: "#34D399" }, // Emerald
+  { top: "#84CC16", bottom: "#4D7C0F", border: "#65A30D", hover: "#A3E635" }, // Lime
+  { top: "#F59E0B", bottom: "#B45309", border: "#D97706", hover: "#FBBF24" }, // Amber
+  { top: "#F97316", bottom: "#C2410C", border: "#EA580C", hover: "#FB923C" }, // Coral Orange
+  { top: "#F43F5E", bottom: "#BE123C", border: "#E11D48", hover: "#FB7185" }, // Rose
+  { top: "#EC4899", bottom: "#BE185D", border: "#DB2777", hover: "#F472B6" }, // Magenta
+  { top: "#A855F7", bottom: "#7E22CE", border: "#9333EA", hover: "#C084FC" }, // Purple
+  { top: "#8B5CF6", bottom: "#5B21B6", border: "#7C3AED", hover: "#A78BFA" }  // Violet
+];
+
+const AREA_CHART_PALETTE = [
+  { top: "#6366F1", bottom: "#4338CA", border: "#4F46E5", hover: "#818CF8" }, // Plant 1 - Indigo
+  { top: "#06B6D4", bottom: "#0E7490", border: "#0891B2", hover: "#22D3EE" }, // Plant 2 - Cyan
+  { top: "#10B981", bottom: "#047857", border: "#059669", hover: "#34D399" }, // Plant 3 - Emerald
+  { top: "#F59E0B", bottom: "#B45309", border: "#D97706", hover: "#FBBF24" }, // Plant 4 - Amber
+  { top: "#F43F5E", bottom: "#BE123C", border: "#E11D48", hover: "#FB7185" }, // 4Roll shed - Rose
+  { top: "#A855F7", bottom: "#7E22CE", border: "#9333EA", hover: "#C084FC" }, // Mixing Shed - Purple
+  { top: "#3B82F6", bottom: "#1D4ED8", border: "#2563EB", hover: "#60A5FA" }, // FID - Electric Blue
+  { top: "#14B8A6", bottom: "#0F766E", border: "#0D9488", hover: "#2DD4BF" }  // IT infra - Teal
+];
+
+const SLA_WARNING_STYLE = { top: "#FBBF24", bottom: "#D97706", border: "#B45309", hover: "#FCD34D" };
+const SLA_CRITICAL_STYLE = { top: "#FB7185", bottom: "#DC2626", border: "#991B1B", hover: "#FDA4AF" };
+
+function getActiveChartTheme() {
+  const theme = (typeof document !== "undefined" && document.documentElement.getAttribute("data-theme")) || "light";
+  const isDark = theme === "dark" || theme === "control-room";
+  return {
+    isDark,
+    tickColor: isDark ? "#94A3B8" : "#64748B",
+    gridColor: isDark ? "rgba(148, 163, 184, 0.14)" : "#F1F5F9",
+    tooltipBg: isDark ? "#1E293B" : "#0F172A",
+    tooltipBorder: isDark ? "rgba(148, 163, 184, 0.25)" : "rgba(255, 255, 255, 0.12)",
+    trackColor: isDark ? "rgba(30, 41, 59, 0.9)" : "#E2E8F0",
+    tickInactive: isDark ? "rgba(71, 85, 105, 0.65)" : "#CBD5E1",
+    innerRingColor: isDark ? "rgba(148, 163, 184, 0.18)" : "rgba(148, 163, 184, 0.28)",
+    slaLineColor: isDark ? "rgba(56, 189, 248, 0.55)" : "rgba(99, 102, 241, 0.45)",
+    slaTagBg: isDark ? "rgba(15, 23, 42, 0.92)" : "rgba(238, 242, 255, 0.95)",
+    slaTagText: isDark ? "#38BDF8" : "#4338CA"
+  };
+}
+
+function getAvailabilityBarPaletteItem(val, idx, palette, offset = 0) {
+  if (val < 95.0) return SLA_CRITICAL_STYLE;
+  if (val < 99.0) return SLA_WARNING_STYLE;
+  return palette[(idx + offset) % palette.length];
+}
+
+function makeVerticalGradientFactory(items) {
+  return (context) => {
+    const chart = context.chart;
+    const item = items[context.dataIndex] || MODERN_CHART_PALETTE[context.dataIndex % MODERN_CHART_PALETTE.length];
+    const area = chart && chart.chartArea;
+    if (!area) return item.top;
+    const grad = chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
+    grad.addColorStop(0, item.top);
+    grad.addColorStop(1, item.bottom);
+    return grad;
+  };
+}
+
+function createSlaReferenceLinePlugin(targetValue = 99.0) {
+  return {
+    id: `slaReferenceLine_${targetValue}`,
+    afterDatasetsDraw(chart) {
+      const yScale = chart.scales && chart.scales.y;
+      const area = chart.chartArea;
+      if (!yScale || !area) return;
+      if (targetValue < yScale.min || targetValue > yScale.max) return;
+      const y = yScale.getPixelForValue(targetValue);
+      const theme = getActiveChartTheme();
+      const { ctx } = chart;
+      ctx.save();
+      ctx.beginPath();
+      ctx.setLineDash([5, 4]);
+      ctx.moveTo(area.left, y);
+      ctx.lineTo(area.right, y);
+      ctx.strokeStyle = theme.slaLineColor;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Tiny pill label on right edge
+      const label = `${targetValue}% SLA`;
+      ctx.font = "700 9px 'JetBrains Mono', monospace";
+      const tw = ctx.measureText(label).width;
+      const pw = tw + 10;
+      const ph = 15;
+      const px = area.right - pw - 4;
+      const py = Math.max(area.top + 2, y - ph - 3);
+      ctx.fillStyle = theme.slaTagBg;
+      if (ctx.roundRect) {
+        ctx.beginPath();
+        ctx.roundRect(px, py, pw, ph, 4);
+        ctx.fill();
+      } else {
+        ctx.fillRect(px, py, pw, ph);
+      }
+      ctx.fillStyle = theme.slaTagText;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, px + pw / 2, py + ph / 2 + 0.5);
+      ctx.restore();
+    }
+  };
+}
+
+function hexToRgb(hex) {
+  const clean = (hex || "#6366F1").replace("#", "");
+  const num = parseInt(clean.length === 3 ? clean.split("").map(c => c + c).join("") : clean, 16);
+  return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
+}
+
+function interpolateMultiStopColor(stops, t) {
+  const clamped = Math.max(0, Math.min(1, t));
+  if (!stops || stops.length === 0) return "#10B981";
+  if (stops.length === 1) return stops[0];
+  const scaled = clamped * (stops.length - 1);
+  const idx = Math.min(stops.length - 2, Math.floor(scaled));
+  const localT = scaled - idx;
+  const c1 = hexToRgb(stops[idx]);
+  const c2 = hexToRgb(stops[idx + 1]);
+  const r = Math.round(c1.r + (c2.r - c1.r) * localT);
+  const g = Math.round(c1.g + (c2.g - c1.g) * localT);
+  const b = Math.round(c1.b + (c2.b - c1.b) * localT);
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+function getGaugeSpectrumPalette(themeKey, availPct, hasData) {
+  if (!hasData) {
+    return {
+      stops: ["#94A3B8", "#CBD5E1"],
+      glow: "rgba(148, 163, 184, 0.25)",
+      orbColor: "#94A3B8",
+      ambient: "radial-gradient(circle, rgba(148,163,184,0.12) 0%, transparent 72%)",
+      barGradient: "linear-gradient(90deg, #94A3B8 0%, #CBD5E1 100%)"
+    };
+  }
+  if (themeKey === "red") {
+    return {
+      stops: ["#FB7185", "#F43F5E", "#E60012", "#DC2626", "#FF4D5E"],
+      glow: "rgba(230, 0, 18, 0.4)",
+      orbColor: "#E60012",
+      ambient: "radial-gradient(circle, rgba(230,0,18,0.13) 0%, rgba(251,113,133,0.06) 52%, transparent 74%)",
+      barGradient: "linear-gradient(90deg, #FB7185 0%, #E60012 100%)"
+    };
+  }
+  if (themeKey === "cyan") {
+    return {
+      stops: ["#6366F1", "#3B82F6", "#0EA5E9", "#06B6D4", "#22D3EE"],
+      glow: "rgba(6, 182, 212, 0.44)",
+      orbColor: "#06B6D4",
+      ambient: "radial-gradient(circle, rgba(6,182,212,0.14) 0%, rgba(59,130,246,0.07) 52%, transparent 74%)",
+      barGradient: "linear-gradient(90deg, #6366F1 0%, #06B6D4 60%, #22D3EE 100%)"
+    };
+  }
+  if (themeKey === "emerald") {
+    return {
+      stops: ["#0D9488", "#10B981", "#22C55E", "#34D399", "#2DD4BF"],
+      glow: "rgba(16, 185, 129, 0.42)",
+      orbColor: "#10B981",
+      ambient: "radial-gradient(circle, rgba(16,185,129,0.14) 0%, rgba(45,212,191,0.07) 52%, transparent 74%)",
+      barGradient: "linear-gradient(90deg, #0D9488 0%, #10B981 55%, #34D399 100%)"
+    };
+  }
+  if (themeKey === "amber") {
+    return {
+      stops: ["#F97316", "#F59E0B", "#FBBF24", "#FACC15", "#F59E0B"],
+      glow: "rgba(245, 158, 11, 0.42)",
+      orbColor: "#F59E0B",
+      ambient: "radial-gradient(circle, rgba(245,158,11,0.14) 0%, rgba(249,115,22,0.07) 52%, transparent 74%)",
+      barGradient: "linear-gradient(90deg, #F97316 0%, #F59E0B 55%, #FBBF24 100%)"
+    };
+  }
+  // Default: "multi" (Prism Spectrum — rich modern luminous spectrum, SLA-honest tip)
+  if (availPct < 95.0) {
+    return {
+      stops: ["#8B5CF6", "#EC4899", "#F97316", "#F43F5E", "#DC2626"],
+      glow: "rgba(244, 63, 94, 0.44)",
+      orbColor: "#EF4444",
+      ambient: "radial-gradient(circle, rgba(244,63,94,0.14) 0%, rgba(249,115,22,0.06) 52%, transparent 74%)",
+      barGradient: "linear-gradient(90deg, #8B5CF6 0%, #F97316 55%, #EF4444 100%)"
+    };
+  }
+  if (availPct < 99.0) {
+    return {
+      stops: ["#6366F1", "#3B82F6", "#06B6D4", "#F59E0B", "#F97316"],
+      glow: "rgba(245, 158, 11, 0.42)",
+      orbColor: "#F59E0B",
+      ambient: "radial-gradient(circle, rgba(245,158,11,0.14) 0%, rgba(6,182,212,0.06) 52%, transparent 74%)",
+      barGradient: "linear-gradient(90deg, #6366F1 0%, #06B6D4 50%, #F59E0B 100%)"
+    };
+  }
+  return {
+    stops: ["#6366F1", "#3B82F6", "#06B6D4", "#14B8A6", "#10B981"],
+    glow: "rgba(6, 182, 212, 0.42)",
+    orbColor: "#10B981",
+    ambient: "radial-gradient(circle, rgba(99,102,241,0.13) 0%, rgba(6,182,212,0.09) 42%, rgba(16,185,129,0.06) 66%, transparent 78%)",
+    barGradient: "linear-gradient(90deg, #6366F1 0%, #06B6D4 48%, #10B981 100%)"
+  };
+}
+
+function renderModernAvailabilityGauge(canvas, valuePct, hasData, themeKey) {
+  let rafId = null;
+  let resizeObserver = null;
+  let destroyed = false;
+
+  const palette = getGaugeSpectrumPalette(themeKey, valuePct, hasData);
+  const targetValue = hasData ? Math.min(100, Math.max(0, valuePct)) : 0;
+
+  // Sync ambient glow & SLA strip gradient
+  const ambientEl = document.getElementById("gaugeAmbientGlow");
+  if (ambientEl) ambientEl.style.background = palette.ambient;
+  const slaFillEl = document.getElementById("gaugeSlaBarFill");
+  if (slaFillEl) {
+    slaFillEl.style.width = `${targetValue.toFixed(2)}%`;
+    slaFillEl.style.background = palette.barGradient;
+  }
+
+  function drawFrame(animatedPct) {
+    if (destroyed || !canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const w = Math.max(220, Math.round(rect.width || 290));
+    const h = Math.max(160, Math.round(rect.height || 200));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, w, h);
+
+    const chartTheme = getActiveChartTheme();
+    const startAngle = (148 * Math.PI) / 180; // 244 deg sleek open cockpit arc
+    const sweepAngle = (244 * Math.PI) / 180;
+    const endTrackAngle = startAngle + sweepAngle;
+
+    const cx = w / 2;
+    const cy = h * 0.565;
+    const R = Math.min(w * 0.355, h * 0.445);
+    const arcW = Math.max(12.5, Math.min(16, R * 0.195));
+
+    // 1. Subtle Inner Precision Chronometer Dashed Ring
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, R - arcW * 0.5 - 10, startAngle, endTrackAngle);
+    ctx.setLineDash([2.5, 4.5]);
+    ctx.strokeStyle = chartTheme.innerRingColor;
+    ctx.lineWidth = 1.25;
+    ctx.stroke();
+    ctx.restore();
+
+    // 2. Calibrated Outer Precision Tick Ring (40 micro-graduations)
+    const totalTicks = 40;
+    const activeRatio = Math.max(0, Math.min(1, animatedPct / 100));
+    for (let i = 0; i <= totalTicks; i++) {
+      const frac = i / totalTicks;
+      const angle = startAngle + frac * sweepAngle;
+      const isMajor = i % 10 === 0;
+      const isMid = i % 5 === 0 && !isMajor;
+      const rInner = R + arcW * 0.5 + 5;
+      const rOuter = rInner + (isMajor ? 8.5 : (isMid ? 5.5 : 3.2));
+      const isLit = hasData && frac <= activeRatio + 0.004;
+
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(angle) * rInner, cy + Math.sin(angle) * rInner);
+      ctx.lineTo(cx + Math.cos(angle) * rOuter, cy + Math.sin(angle) * rOuter);
+      ctx.strokeStyle = isLit
+        ? interpolateMultiStopColor(palette.stops, frac)
+        : chartTheme.tickInactive;
+      ctx.globalAlpha = isLit ? (isMajor ? 0.95 : 0.72) : (isMajor ? 0.6 : 0.35);
+      ctx.lineWidth = isMajor ? 2 : (isMid ? 1.4 : 1);
+      ctx.lineCap = "round";
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    // 3. Recessed Background Track Arc
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, startAngle, endTrackAngle);
+    ctx.strokeStyle = chartTheme.trackColor;
+    ctx.lineWidth = arcW;
+    ctx.lineCap = "round";
+    ctx.stroke();
+    ctx.restore();
+
+    // 4. Luminous Multi-Stop Gradient Progress Arc
+    if (hasData && activeRatio > 0.002) {
+      const valAngle = startAngle + activeRatio * sweepAngle;
+      const segCount = Math.max(18, Math.round(64 * activeRatio));
+
+      // 4a. Soft outer luminescence pass
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, startAngle, valAngle);
+      ctx.strokeStyle = palette.orbColor;
+      ctx.globalAlpha = chartTheme.isDark ? 0.32 : 0.18;
+      ctx.lineWidth = arcW + 6;
+      ctx.lineCap = "round";
+      ctx.shadowColor = palette.glow;
+      ctx.shadowBlur = 16;
+      ctx.stroke();
+      ctx.restore();
+
+      // 4b. Seamless angular multi-stop gradient sweep (pixel-perfect round caps)
+      ctx.save();
+      for (let s = 0; s < segCount; s++) {
+        const f0 = s / segCount;
+        const f1 = (s + 1) / segCount;
+        const a0 = startAngle + f0 * activeRatio * sweepAngle;
+        const a1 = startAngle + f1 * activeRatio * sweepAngle;
+        // Tiny overlap eliminates anti-aliasing hairline seams
+        const pad = s < segCount - 1 ? 0.014 : 0;
+        const color = interpolateMultiStopColor(palette.stops, ((f0 + f1) * 0.5) * activeRatio);
+        ctx.beginPath();
+        ctx.arc(cx, cy, R, a0, Math.min(valAngle, a1 + pad));
+        ctx.strokeStyle = color;
+        ctx.lineWidth = arcW;
+        ctx.lineCap = (s === 0 || s === segCount - 1) ? "round" : "butt";
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // 4c. Specular inner gloss highlight for dimensional depth
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, R - arcW * 0.16, startAngle + 0.04, Math.max(startAngle + 0.05, valAngle - 0.04));
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
+      ctx.lineWidth = Math.max(2, arcW * 0.18);
+      ctx.lineCap = "round";
+      ctx.stroke();
+      ctx.restore();
+
+      // 5. 99.0% SLA Benchmark Precision Notch on outer track rim
+      const slaAngle = startAngle + 0.99 * sweepAngle;
+      const sx1 = cx + Math.cos(slaAngle) * (R - arcW * 0.65);
+      const sy1 = cy + Math.sin(slaAngle) * (R - arcW * 0.65);
+      const sx2 = cx + Math.cos(slaAngle) * (R + arcW * 0.65);
+      const sy2 = cy + Math.sin(slaAngle) * (R + arcW * 0.65);
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(sx1, sy1);
+      ctx.lineTo(sx2, sy2);
+      ctx.strokeStyle = chartTheme.isDark ? "rgba(255,255,255,0.65)" : "rgba(15,23,42,0.45)";
+      ctx.lineWidth = 1.75;
+      ctx.lineCap = "round";
+      ctx.stroke();
+      ctx.restore();
+
+      // 6. Glowing Precision Perimeter Orb Indicator (ZERO text overlap!)
+      const orbX = cx + Math.cos(valAngle) * R;
+      const orbY = cy + Math.sin(valAngle) * R;
+      const tipColor = interpolateMultiStopColor(palette.stops, activeRatio);
+
+      // Soft ambient pulse halo
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(orbX, orbY, arcW * 0.85, 0, Math.PI * 2);
+      ctx.fillStyle = palette.glow;
+      ctx.globalAlpha = 0.42;
+      ctx.fill();
+      ctx.restore();
+
+      // Crisp precision white outer bezel
+      ctx.save();
+      ctx.shadowColor = "rgba(15, 23, 42, 0.28)";
+      ctx.shadowBlur = 7;
+      ctx.shadowOffsetY = 2;
+      ctx.beginPath();
+      ctx.arc(orbX, orbY, arcW * 0.48, 0, Math.PI * 2);
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fill();
+      ctx.restore();
+
+      // Vibrant jewel core
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(orbX, orbY, arcW * 0.26, 0, Math.PI * 2);
+      ctx.fillStyle = tipColor;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  const prefersReduced = typeof window !== "undefined" &&
+    window.matchMedia &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  if (prefersReduced || !hasData) {
+    drawFrame(targetValue);
+  } else {
+    const duration = 680;
+    const startTs = performance.now();
+    const startVal = Math.max(0, targetValue * 0.15);
+    function tick(now) {
+      if (destroyed) return;
+      const elapsed = now - startTs;
+      const p = Math.min(1, elapsed / duration);
+      const eased = 1 - Math.pow(1 - p, 3);
+      drawFrame(startVal + (targetValue - startVal) * eased);
+      if (p < 1) {
+        rafId = requestAnimationFrame(tick);
+      }
+    }
+    rafId = requestAnimationFrame(tick);
+  }
+
+  if (typeof ResizeObserver !== "undefined" && canvas.parentElement) {
+    resizeObserver = new ResizeObserver(() => {
+      if (!destroyed) drawFrame(targetValue);
+    });
+    resizeObserver.observe(canvas.parentElement);
+  }
+
+  return {
+    destroy() {
+      destroyed = true;
+      if (rafId) cancelAnimationFrame(rafId);
+      if (resizeObserver) resizeObserver.disconnect();
+    }
+  };
+}
+
+// Automatically re-render app.js charts whenever data-theme changes (Light / Dark / Control-Room)
+if (typeof MutationObserver !== "undefined" && typeof document !== "undefined" && !window._yokoChartThemeObserver) {
+  window._yokoChartThemeObserver = new MutationObserver((mutations) => {
+    for (const m of mutations) {
+      if (m.attributeName === "data-theme" && typeof window.renderCharts === "function") {
+        window.renderCharts();
+        break;
+      }
+    }
+  });
+  window._yokoChartThemeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+}
+
+// --- Chart.js Visualizations (Precision Radial Gauge, Multi-Color Availability & Downtime Analytics) ---
 function renderCharts() {
   if (typeof Chart === "undefined") return;
 
   const records = getFilteredDashboardRecords();
   const periodDays = getDashboardPeriodDays();
+  const chartTheme = getActiveChartTheme();
   const standardAreas = (typeof YOKOHAMA_AREAS !== "undefined" && YOKOHAMA_AREAS.length > 0)
     ? YOKOHAMA_AREAS.slice(0, 8)
     : ["Plant 1", "Plant 2", "Plant 3", "Plant 4", "4Roll shed", "Mixing Shed", "FID", "IT infra"];
 
   // -------------------------------------------------------------
-  // Chart 1A: Automotive Speedometer Gauge ("Overall Availability")
+  // Chart 1A: Ultra-Modern Precision Telemetry Radial Gauge ("Overall Availability")
   // -------------------------------------------------------------
   const hasData = records.length > 0;
   const totalPlantOperatingMinutes = periodDays * 24 * 60 * standardAreas.length;
@@ -6440,212 +6892,80 @@ function renderCharts() {
 
   const gaugeTextEl = document.getElementById("gaugePercentText");
   const gaugeBadgeEl = document.getElementById("gaugeStatusBadge");
+  const gaugeDeltaEl = document.getElementById("gaugeDeltaPill");
   const gaugeUptimeEl = document.getElementById("gaugeUptimeHours");
   const gaugeDowntimeEl = document.getElementById("gaugeDowntimeHours");
 
   let gaugeStatusText = "";
   let gaugeBadgeClass = "";
+  let gaugeStatusDotColor = "bg-emerald-500";
 
   if (hasData) {
     overallAvailability = Math.min(100, Math.max(0, (totalUptimeMinutes / totalPlantOperatingMinutes) * 100));
     overallAvailFormatted = `${overallAvailability.toFixed(2)}%`;
     if (overallAvailability < 95.0) {
       gaugeStatusText = "Critical";
-      gaugeBadgeClass = "text-[10px] font-bold px-2 py-0.5 rounded-full border bg-rose-100 text-rose-800 border-rose-300";
+      gaugeStatusDotColor = "bg-rose-500";
+      gaugeBadgeClass = "inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-full border bg-rose-50 text-rose-700 border-rose-200";
     } else if (overallAvailability < 99.0) {
       gaugeStatusText = "Warning";
-      gaugeBadgeClass = "text-[10px] font-bold px-2 py-0.5 rounded-full border bg-amber-100 text-amber-800 border-amber-300";
+      gaugeStatusDotColor = "bg-amber-500";
+      gaugeBadgeClass = "inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-full border bg-amber-50 text-amber-700 border-amber-200";
     } else {
       gaugeStatusText = "Optimal";
-      gaugeBadgeClass = "text-[10px] font-bold px-2 py-0.5 rounded-full border bg-emerald-100 text-emerald-800 border-emerald-300";
+      gaugeStatusDotColor = "bg-emerald-500";
+      gaugeBadgeClass = "inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200";
     }
   } else if (periodDays > 0) {
     overallAvailability = 100.00;
     overallAvailFormatted = "100.00%";
     gaugeStatusText = "Optimal (No Incidents)";
-    gaugeBadgeClass = "text-[10px] font-bold px-2 py-0.5 rounded-full border bg-emerald-100 text-emerald-800 border-emerald-300";
+    gaugeStatusDotColor = "bg-emerald-500";
+    gaugeBadgeClass = "inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200";
   } else {
     gaugeStatusText = "No Data";
-    gaugeBadgeClass = "text-[10px] font-bold px-2 py-0.5 rounded-full border bg-slate-100 text-slate-600 border-slate-300";
+    gaugeStatusDotColor = "bg-slate-400";
+    gaugeBadgeClass = "inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-full border bg-slate-100 text-slate-600 border-slate-200";
   }
 
   if (gaugeTextEl) gaugeTextEl.textContent = overallAvailFormatted;
   if (gaugeBadgeEl) {
     if (gaugeStatusText) {
-      gaugeBadgeEl.textContent = gaugeStatusText;
+      gaugeBadgeEl.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${gaugeStatusDotColor} animate-pulse"></span>${escapeHtml(gaugeStatusText)}`;
       gaugeBadgeEl.className = gaugeBadgeClass;
     } else {
       gaugeBadgeEl.textContent = "";
       gaugeBadgeEl.className = "hidden";
     }
   }
-  if (gaugeUptimeEl) gaugeUptimeEl.textContent = hasData ? `${Math.round(totalUptimeMinutes / 60)} hrs` : "N/A";
-  if (gaugeDowntimeEl) gaugeDowntimeEl.textContent = `${(totalDowntimeMinutes / 60).toFixed(1)} hrs (${totalDowntimeMinutes}m)`;
+  if (gaugeDeltaEl) {
+    if (hasData || periodDays > 0) {
+      const deltaSla = overallAvailability - 99.0;
+      const isPositive = deltaSla >= 0;
+      const sign = isPositive ? "+" : "";
+      gaugeDeltaEl.className = isPositive
+        ? "availability-delta-pill mt-2 bg-emerald-500/10 text-emerald-600 border border-emerald-500/25"
+        : (overallAvailability >= 95.0
+          ? "availability-delta-pill mt-2 bg-amber-500/10 text-amber-600 border border-amber-500/25"
+          : "availability-delta-pill mt-2 bg-rose-500/10 text-rose-600 border border-rose-500/25");
+      gaugeDeltaEl.innerHTML = `<i class="fa-solid fa-arrow-trend-${isPositive ? "up" : "down"} text-[8px]"></i> ${sign}${deltaSla.toFixed(2)}% vs 99% SLA`;
+    } else {
+      gaugeDeltaEl.className = "availability-delta-pill mt-2 bg-slate-500/10 text-slate-500 border border-slate-300/60";
+      gaugeDeltaEl.innerHTML = `<i class="fa-solid fa-minus text-[8px]"></i> No Period Data`;
+    }
+  }
+  if (gaugeUptimeEl) gaugeUptimeEl.textContent = hasData ? `${Math.round(totalUptimeMinutes / 60).toLocaleString()} hrs` : "N/A";
+  if (gaugeDowntimeEl) gaugeDowntimeEl.textContent = `${(totalDowntimeMinutes / 60).toFixed(1)} hrs (${totalDowntimeMinutes.toLocaleString()}m)`;
 
   const ctxGauge = document.getElementById("gaugeAvailability");
   if (ctxGauge) {
     if (gaugeAvailabilityInstance) gaugeAvailabilityInstance.destroy();
-
-    let gaugeDatasets = [];
-    let needleColor = "#E60012";
-
-    if (!hasData) {
-      gaugeDatasets = [{
-        data: [0, 100],
-        backgroundColor: ["#CBD5E1", "#F1F5F9"],
-        hoverBackgroundColor: ["#CBD5E1", "#F1F5F9"],
-        borderWidth: 0,
-        circumference: 180,
-        rotation: -90,
-        cutout: "75%",
-        borderRadius: [8, 0]
-      }];
-      needleColor = "#94A3B8";
-    } else if (speedometerColorTheme === "multi") {
-      // Automotive 3-Zone Car Tachometer / Speedometer Dial
-      gaugeDatasets = [{
-        data: [90, 8, 2],
-        backgroundColor: ["#EF4444", "#F59E0B", "#10B981"],
-        hoverBackgroundColor: ["#DC2626", "#D97706", "#059669"],
-        borderWidth: 2,
-        borderColor: "#FFFFFF",
-        circumference: 180,
-        rotation: -90,
-        cutout: "75%",
-        borderRadius: [6, 0, 6]
-      }];
-      needleColor = "#0F172A"; // High contrast sporty dark needle
-    } else {
-      let activeColor = "#10B981";
-      let trackBg = "#F1F5F9";
-      if (speedometerColorTheme === "red") {
-        activeColor = "#E60012";
-        needleColor = "#E60012";
-        trackBg = "#FEE2E2";
-      } else if (speedometerColorTheme === "cyan") {
-        activeColor = "#00F2FE";
-        needleColor = "#0284C7";
-        trackBg = "#E0F2FE";
-      } else if (speedometerColorTheme === "amber") {
-        activeColor = "#F59E0B";
-        needleColor = "#D97706";
-        trackBg = "#FEF3C7";
-      } else { // emerald
-        activeColor = "#10B981";
-        needleColor = "#059669";
-        trackBg = "#D1FAE5";
-      }
-
-      gaugeDatasets = [{
-        data: [overallAvailability, Math.max(0, 100 - overallAvailability)],
-        backgroundColor: [activeColor, trackBg],
-        hoverBackgroundColor: [activeColor, trackBg],
-        borderWidth: 0,
-        circumference: 180,
-        rotation: -90,
-        cutout: "75%",
-        borderRadius: [8, 0]
-      }];
-    }
-
-    // Car Speedometer Needle and Dial Tick Marks Plugin
-    const carNeedlePlugin = {
-      id: "carNeedlePlugin",
-      afterDatasetDraw(chart) {
-        const { ctx } = chart;
-        ctx.save();
-        const meta = chart.getDatasetMeta(0);
-        if (!meta || !meta.data || !meta.data[0]) {
-          ctx.restore();
-          return;
-        }
-        const x = meta.data[0].x;
-        const y = meta.data[0].y;
-        const outerRadius = meta.data[0].outerRadius;
-        const innerRadius = meta.data[0].innerRadius;
-
-        // Draw car speed gauge tick marks along the outer perimeter
-        const ticks = 10;
-        for (let i = 0; i <= ticks; i++) {
-          const tAngle = Math.PI + (i / ticks) * Math.PI;
-          const r1 = outerRadius + 2;
-          const r2 = outerRadius + (i % 2 === 0 ? 7 : 4);
-          ctx.beginPath();
-          ctx.moveTo(x + Math.cos(tAngle) * r1, y + Math.sin(tAngle) * r1);
-          ctx.lineTo(x + Math.cos(tAngle) * r2, y + Math.sin(tAngle) * r2);
-          ctx.strokeStyle = i < 7 ? "#CBD5E1" : (i < 9 ? "#F59E0B" : "#10B981");
-          ctx.lineWidth = i % 2 === 0 ? 2 : 1;
-          ctx.stroke();
-        }
-
-        // Calculate needle angle for availability percentage
-        const clampedVal = hasData ? Math.min(100, Math.max(0, overallAvailability)) : 0;
-        const needleAngle = Math.PI + (clampedVal / 100) * Math.PI;
-        const needleLength = innerRadius + (outerRadius - innerRadius) * 0.75;
-
-        // Draw aerodynamic luxury sports needle with shadow and ruby center
-        ctx.translate(x, y);
-        ctx.rotate(needleAngle);
-
-        // Needle drop shadow
-        ctx.shadowColor = "rgba(0, 0, 0, 0.35)";
-        ctx.shadowBlur = 4;
-        ctx.shadowOffsetX = 1;
-        ctx.shadowOffsetY = 1;
-
-        ctx.beginPath();
-        ctx.moveTo(0, -3.5);
-        ctx.lineTo(needleLength, 0);
-        ctx.lineTo(0, 3.5);
-        ctx.lineTo(-8, 0);
-        ctx.closePath();
-        ctx.fillStyle = needleColor;
-        ctx.fill();
-
-        // Reset shadow for center cap
-        ctx.shadowColor = "transparent";
-
-        // Car gauge center cap (executive chrome/slate hub)
-        ctx.beginPath();
-        ctx.arc(0, 0, 7, 0, Math.PI * 2);
-        ctx.fillStyle = "#0F172A";
-        ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = "#FFFFFF";
-        ctx.stroke();
-
-        // Ruby center indicator
-        ctx.beginPath();
-        ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
-        ctx.fillStyle = needleColor === "#0F172A" ? "#E60012" : "#FFFFFF";
-        ctx.fill();
-
-        ctx.restore();
-      }
-    };
-
-    gaugeAvailabilityInstance = new Chart(ctxGauge, {
-      type: "doughnut",
-      data: {
-        labels: speedometerColorTheme === "multi" ? ["Critical (<90%)", "Warning (90-98%)", "≥98%"] : ["Availability", "Downtime"],
-        datasets: gaugeDatasets
-      },
-      plugins: [carNeedlePlugin],
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: { display: false },
-          tooltip: {
-            callbacks: {
-              label: (ctx) => speedometerColorTheme === "multi"
-                ? ` ${ctx.label}: Speed Target`
-                : ` ${ctx.label}: ${ctx.raw.toFixed(2)}%`
-            }
-          }
-        }
-      }
-    });
+    gaugeAvailabilityInstance = renderModernAvailabilityGauge(
+      ctxGauge,
+      overallAvailability,
+      hasData || periodDays > 0,
+      speedometerColorTheme
+    );
   }
 
   // -------------------------------------------------------------
@@ -6696,20 +7016,19 @@ function renderCharts() {
   if (elYearAvail) elYearAvail.textContent = `${yearAvail.toFixed(2)}%`;
   if (elYearLabel) elYearLabel.textContent = yearMode === "FY2026" ? "FY 26-27" : (yearMode === "2026" ? "CY 2026" : "All");
   if (elMonthAvail) elMonthAvail.textContent = `${monthAvail.toFixed(2)}%`;
-  if (elDayAvail) elDayAvail.textContent = `${overallAvailFormatted}%`;
+  if (elDayAvail) elDayAvail.textContent = overallAvailFormatted;
   if (elMonthlyTitle) {
     const yrLabel = yearMode === "FY2026" ? "FY 2026-27 (Apr-Mar)" : (yearMode === "2026" ? "CY 2026" : "All Periods");
     elMonthlyTitle.textContent = `Monthly Availability (${yrLabel})`;
   }
 
   // -------------------------------------------------------------
-  // Chart 1B: Monthly Availability (Automatching Fiscal Year & Months)
+  // Chart 1B: Monthly Availability (Vibrant Multi-Color Gradients + SLA Reference)
   // -------------------------------------------------------------
   const ctxMonthly = document.getElementById("chartMonthlyAvailability");
   if (ctxMonthly) {
     if (monthlyAvailabilityInstance) monthlyAvailabilityInstance.destroy();
 
-    // Dynamically identify months for the chosen year convention
     const fyMonthSet = new Set();
     if (yearMode === "FY2026") {
       ["2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12", "2027-01", "2027-02", "2027-03"].forEach(m => fyMonthSet.add(m));
@@ -6729,7 +7048,6 @@ function renderCharts() {
       }
     }
 
-    // Also include months present in records
     downtimeRecords.forEach(r => {
       if (r.issueDate && r.issueDate.length >= 7) {
         const ym = r.issueDate.substring(0, 7);
@@ -6746,26 +7064,31 @@ function renderCharts() {
       return getMonthName(m - 1).substring(0, 3) + (dashboardDateFilter.year === "ALL" ? ` '${String(y).slice(-2)}` : "");
     });
     const fyValues = [];
-    const fyColors = [];
+    const fyDtList = [];
+    const fyPaletteItems = [];
     const fyBorders = [];
     const fyBorderWidths = [];
 
-    fyMonths.forEach(ym => {
+    fyMonths.forEach((ym, idx) => {
       const [y, m] = ym.split("-").map(Number);
       const days = getElapsedDaysInMonth(y, m, downtimeRecords);
       const op = Math.max(1, days) * 24 * 60 * standardAreas.length;
       const mRecs = downtimeRecords.filter(r => r.issueDate && r.issueDate.startsWith(ym));
       const dt = mRecs.reduce((acc, r) => acc + (parseInt(r.downtimeMinutes, 10) || 0), 0);
       const avail = Math.min(100, Math.max(0, ((op - dt) / op) * 100));
-      fyValues.push(parseFloat(avail.toFixed(2)));
+      const val = parseFloat(avail.toFixed(2));
+      fyValues.push(val);
+      fyDtList.push(dt);
 
-      if (avail >= 99.0) fyColors.push("#10B981");
-      else if (avail >= 95.0) fyColors.push("#F59E0B");
-      else fyColors.push("#EF4444");
+      const palItem = getAvailabilityBarPaletteItem(val, idx, MODERN_CHART_PALETTE, 0);
+      fyPaletteItems.push(palItem);
 
       if (dashboardDateFilter.month === ym) {
-        fyBorders.push("#065F46");
-        fyBorderWidths.push(3);
+        fyBorders.push(chartTheme.isDark ? "#FFFFFF" : "#0F172A");
+        fyBorderWidths.push(2.5);
+      } else if (val < 99.0) {
+        fyBorders.push(palItem.border);
+        fyBorderWidths.push(1.5);
       } else {
         fyBorders.push("transparent");
         fyBorderWidths.push(0);
@@ -6779,13 +7102,16 @@ function renderCharts() {
         datasets: [{
           label: "Availability %",
           data: fyValues,
-          backgroundColor: fyColors,
+          backgroundColor: makeVerticalGradientFactory(fyPaletteItems),
+          hoverBackgroundColor: fyPaletteItems.map(p => p.hover),
           borderColor: fyBorders,
           borderWidth: fyBorderWidths,
-          borderRadius: 6,
-          borderSkipped: false
+          borderRadius: { topLeft: 8, topRight: 8, bottomLeft: 2, bottomRight: 2 },
+          borderSkipped: false,
+          maxBarThickness: 38
         }]
       },
+      plugins: [createSlaReferenceLinePlugin(99.0)],
       options: {
         responsive: true,
         maintainAspectRatio: false,
@@ -6808,20 +7134,39 @@ function renderCharts() {
         plugins: {
           legend: { display: false },
           tooltip: {
+            backgroundColor: chartTheme.tooltipBg,
+            borderColor: chartTheme.tooltipBorder,
+            borderWidth: 1,
+            titleFont: { family: "Plus Jakarta Sans", weight: "700", size: 11 },
+            bodyFont: { family: "JetBrains Mono", size: 11 },
+            padding: 10,
+            cornerRadius: 8,
             callbacks: {
-              label: (ctx) => ` Availability: ${ctx.raw}% (Click to select month)`
+              label: (ctx) => {
+                const pct = ctx.raw;
+                const dt = fyDtList[ctx.dataIndex] || 0;
+                const band = pct < 95.0 ? "Critical" : (pct < 99.0 ? "Warning" : "Optimal");
+                return [
+                  ` Availability: ${pct}% [${band}]`,
+                  ` Downtime: ${dt}m (${(dt / 60).toFixed(1)} hrs)`,
+                  ` Click bar to filter month`
+                ];
+              }
             }
           }
         },
         scales: {
-          x: { grid: { display: false }, ticks: { font: { family: 'Plus Jakarta Sans', weight: '700' }, color: "#64748B" } },
+          x: {
+            grid: { display: false },
+            ticks: { font: { family: "Plus Jakarta Sans", weight: "700", size: 11 }, color: chartTheme.tickColor }
+          },
           y: {
             min: Math.max(90, Math.floor(Math.min(...fyValues, 98) - 1)),
             max: 100,
-            grid: { color: "#F1F5F9" },
+            grid: { color: chartTheme.gridColor },
             ticks: {
-              font: { family: 'JetBrains Mono' },
-              color: "#64748B",
+              font: { family: "JetBrains Mono", size: 10 },
+              color: chartTheme.tickColor,
               callback: (val) => `${val}%`
             }
           }
@@ -6831,7 +7176,7 @@ function renderCharts() {
   }
 
   // -------------------------------------------------------------
-  // Chart 1C: Area Wise Availability (Clean White & Green Simple)
+  // Chart 1C: Area Wise Availability (Vibrant Multi-Color Per Area)
   // -------------------------------------------------------------
   const ctxAreaAvail = document.getElementById("chartAreaAvailability");
   const areaAvailBadge = document.getElementById("chartAreaAvailBadge");
@@ -6843,22 +7188,15 @@ function renderCharts() {
 
     const areaOpMins = periodDays * 24 * 60;
     const areaAvailData = [];
-    const areaColors = [];
+    const areaPaletteItems = [];
 
-    standardAreas.forEach(area => {
+    standardAreas.forEach((area, idx) => {
       const aRecs = records.filter(r => r.area === area);
       const dt = aRecs.reduce((acc, r) => acc + (parseInt(r.downtimeMinutes, 10) || 0), 0);
       const avail = Math.min(100, Math.max(0, ((areaOpMins - dt) / areaOpMins) * 100));
       const val = parseFloat(avail.toFixed(2));
       areaAvailData.push(val);
-
-      if (val >= 99.0) {
-        areaColors.push("#10B981"); // Clean Emerald Green
-      } else if (val >= 95.0) {
-        areaColors.push("#F59E0B"); // Warning Amber
-      } else {
-        areaColors.push("#EF4444"); // Critical Red
-      }
+      areaPaletteItems.push(getAvailabilityBarPaletteItem(val, idx, AREA_CHART_PALETTE, 0));
     });
 
     areaAvailabilityInstance = new Chart(ctxAreaAvail, {
@@ -6868,14 +7206,16 @@ function renderCharts() {
         datasets: [{
           label: "Availability %",
           data: areaAvailData,
-          backgroundColor: areaColors,
-          hoverBackgroundColor: "#059669",
-          borderColor: "#10B981",
+          backgroundColor: makeVerticalGradientFactory(areaPaletteItems),
+          hoverBackgroundColor: areaPaletteItems.map(p => p.hover),
+          borderColor: areaPaletteItems.map(p => p.border),
           borderWidth: 1,
-          borderRadius: 6,
-          borderSkipped: false
+          borderRadius: { topLeft: 8, topRight: 8, bottomLeft: 2, bottomRight: 2 },
+          borderSkipped: false,
+          maxBarThickness: 44
         }]
       },
+      plugins: [createSlaReferenceLinePlugin(99.0)],
       options: {
         responsive: true,
         maintainAspectRatio: false,
@@ -6896,13 +7236,20 @@ function renderCharts() {
         plugins: {
           legend: { display: false },
           tooltip: {
+            backgroundColor: chartTheme.tooltipBg,
+            borderColor: chartTheme.tooltipBorder,
+            borderWidth: 1,
+            titleFont: { family: "Plus Jakarta Sans", weight: "700", size: 11 },
+            bodyFont: { family: "JetBrains Mono", size: 11 },
+            padding: 10,
+            cornerRadius: 8,
             callbacks: {
               label: (ctx) => {
                 const area = ctx.label;
                 const pct = ctx.raw;
                 const aRecs = records.filter(r => r.area === area);
                 const dt = aRecs.reduce((acc, r) => acc + (parseInt(r.downtimeMinutes, 10) || 0), 0);
-                const statusTag = pct < 95.0 ? ' [Critical]' : (pct < 99.0 ? ' [Warning]' : '');
+                const statusTag = pct < 95.0 ? " [Critical]" : (pct < 99.0 ? " [Warning]" : " [Optimal]");
                 return [
                   ` Availability: ${pct}%${statusTag}`,
                   ` Total Downtime: ${dt}m (${(dt / 60).toFixed(1)} hrs)`,
@@ -6916,17 +7263,17 @@ function renderCharts() {
           x: {
             grid: { display: false },
             ticks: {
-              color: "#64748B",
-              font: { family: 'Plus Jakarta Sans', weight: '600', size: 10 }
+              color: chartTheme.tickColor,
+              font: { family: "Plus Jakarta Sans", weight: "600", size: 10 }
             }
           },
           y: {
             min: Math.max(80, Math.floor(Math.min(...areaAvailData, 95) - 2)),
             max: 100,
-            grid: { color: "#F1F5F9" },
+            grid: { color: chartTheme.gridColor },
             ticks: {
-              color: "#64748B",
-              font: { family: 'JetBrains Mono', size: 10 },
+              color: chartTheme.tickColor,
+              font: { family: "JetBrains Mono", size: 10 },
               callback: (val) => `${val}%`
             }
           }
@@ -6936,7 +7283,7 @@ function renderCharts() {
   }
 
   // -------------------------------------------------------------
-  // Chart 1D: Process Wise Availability
+  // Chart 1D: Process Wise Availability (Vibrant Multi-Color Gradients)
   // -------------------------------------------------------------
   const ctxProcAvail = document.getElementById("chartProcessAvailability");
   if (ctxProcAvail) {
@@ -6945,9 +7292,10 @@ function renderCharts() {
     const topProcesses = ["Stage-1", "Unistage", "Stage-2", "Biascutter", "Band Building", "Mixing", "Extruder", "Bead Building", "Tire Curing", "Solid Curing"];
     const procOpMins = periodDays * 24 * 60;
     const procAvailData = [];
-    const procColors = [];
+    const procDtList = [];
+    const procPaletteItems = [];
 
-    topProcesses.forEach(proc => {
+    topProcesses.forEach((proc, idx) => {
       const pRecs = records.filter(r => {
         if (!r.process) return false;
         if (r.process === proc) return true;
@@ -6958,10 +7306,10 @@ function renderCharts() {
       });
       const dt = pRecs.reduce((acc, r) => acc + (parseInt(r.downtimeMinutes, 10) || 0), 0);
       const avail = Math.min(100, Math.max(0, ((procOpMins - dt) / procOpMins) * 100));
-      procAvailData.push(parseFloat(avail.toFixed(2)));
-      if (avail >= 99.0) procColors.push("#10B981");
-      else if (avail >= 95.0) procColors.push("#F59E0B");
-      else procColors.push("#EF4444");
+      const val = parseFloat(avail.toFixed(2));
+      procAvailData.push(val);
+      procDtList.push({ dt, count: pRecs.length });
+      procPaletteItems.push(getAvailabilityBarPaletteItem(val, idx, MODERN_CHART_PALETTE, 2));
     });
 
     processAvailabilityInstance = new Chart(ctxProcAvail, {
@@ -6971,30 +7319,55 @@ function renderCharts() {
         datasets: [{
           label: "Process Availability %",
           data: procAvailData,
-          backgroundColor: procColors,
-          borderRadius: 6,
-          borderSkipped: false
+          backgroundColor: makeVerticalGradientFactory(procPaletteItems),
+          hoverBackgroundColor: procPaletteItems.map(p => p.hover),
+          borderColor: procPaletteItems.map(p => p.border),
+          borderWidth: 1,
+          borderRadius: { topLeft: 8, topRight: 8, bottomLeft: 2, bottomRight: 2 },
+          borderSkipped: false,
+          maxBarThickness: 38
         }]
       },
+      plugins: [createSlaReferenceLinePlugin(99.0)],
       options: {
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
           legend: { display: false },
           tooltip: {
+            backgroundColor: chartTheme.tooltipBg,
+            borderColor: chartTheme.tooltipBorder,
+            borderWidth: 1,
+            titleFont: { family: "Plus Jakarta Sans", weight: "700", size: 11 },
+            bodyFont: { family: "JetBrains Mono", size: 11 },
+            padding: 10,
+            cornerRadius: 8,
             callbacks: {
-              label: (ctx) => ` ${ctx.label}: ${ctx.raw}% Availability`
+              label: (ctx) => {
+                const pct = ctx.raw;
+                const meta = procDtList[ctx.dataIndex] || { dt: 0, count: 0 };
+                const band = pct < 95.0 ? "Critical" : (pct < 99.0 ? "Warning" : "Optimal");
+                return [
+                  ` Availability: ${pct}% [${band}]`,
+                  ` Downtime: ${meta.dt}m (${(meta.dt / 60).toFixed(1)} hrs)`,
+                  ` Incidents: ${meta.count} events`
+                ];
+              }
             }
           }
         },
         scales: {
-          x: { grid: { display: false }, ticks: { font: { family: 'Plus Jakarta Sans', weight: '600', size: 10 } } },
+          x: {
+            grid: { display: false },
+            ticks: { color: chartTheme.tickColor, font: { family: "Plus Jakarta Sans", weight: "600", size: 10 } }
+          },
           y: {
             min: 90,
             max: 100,
-            grid: { color: "#F1F5F9" },
+            grid: { color: chartTheme.gridColor },
             ticks: {
-              font: { family: 'JetBrains Mono' },
+              color: chartTheme.tickColor,
+              font: { family: "JetBrains Mono", size: 10 },
               callback: (val) => `${val}%`
             }
           }
@@ -7004,7 +7377,7 @@ function renderCharts() {
   }
 
   // -------------------------------------------------------------
-  // Chart 1E: Day Wise Availability & Downtime Trend (Business Dual-Axis)
+  // Chart 1E: Day Wise Availability & Downtime Trend (Luminous Dual-Axis Gradient)
   // -------------------------------------------------------------
   const ctxDayAvail = document.getElementById("chartDayAvailability");
   const dayBadgeEl = document.getElementById("chartDayAvailBadge");
@@ -7073,33 +7446,57 @@ function renderCharts() {
           {
             label: "Availability (Uptime %)",
             data: dayAvailValues,
-            borderColor: "#059669",
-            backgroundColor: "rgba(5, 150, 105, 0.08)",
-            borderWidth: 2.5,
+            borderColor: (context) => {
+              const area = context.chart.chartArea;
+              if (!area) return "#06B6D4";
+              const g = context.chart.ctx.createLinearGradient(area.left, 0, area.right, 0);
+              g.addColorStop(0, "#6366F1");
+              g.addColorStop(0.5, "#06B6D4");
+              g.addColorStop(1, "#10B981");
+              return g;
+            },
+            backgroundColor: (context) => {
+              const area = context.chart.chartArea;
+              if (!area) return "rgba(6, 182, 212, 0.12)";
+              const g = context.chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
+              g.addColorStop(0, "rgba(6, 182, 212, 0.22)");
+              g.addColorStop(0.6, "rgba(99, 102, 241, 0.08)");
+              g.addColorStop(1, "rgba(16, 185, 129, 0.0)");
+              return g;
+            },
+            borderWidth: 2.75,
             fill: true,
-            tension: 0.32,
+            tension: 0.35,
             yAxisID: "y",
-            pointBackgroundColor: "#0F172A",
-            pointBorderColor: "#059669",
+            pointBackgroundColor: "#06B6D4",
+            pointBorderColor: "#FFFFFF",
             pointBorderWidth: 2,
-            pointRadius: 4,
-            pointHoverRadius: 6
+            pointRadius: 4.5,
+            pointHoverRadius: 7
           },
           {
             label: "Downtime Loss (Mins)",
             data: dayDtValues,
-            borderColor: "#E60012",
-            backgroundColor: "rgba(230, 0, 18, 0.04)",
-            borderWidth: 2,
+            borderColor: (context) => {
+              const area = context.chart.chartArea;
+              if (!area) return "#F43F5E";
+              const g = context.chart.ctx.createLinearGradient(area.left, 0, area.right, 0);
+              g.addColorStop(0, "#F97316");
+              g.addColorStop(0.5, "#F43F5E");
+              g.addColorStop(1, "#E60012");
+              return g;
+            },
+            backgroundColor: "rgba(244, 63, 94, 0.05)",
+            borderWidth: 2.25,
             borderDash: [5, 4],
             fill: false,
-            tension: 0.32,
+            tension: 0.35,
             yAxisID: "y1",
-            pointBackgroundColor: "#E60012",
+            pointBackgroundColor: "#F43F5E",
             pointBorderColor: "#FFFFFF",
             pointBorderWidth: 2,
-            pointRadius: 4,
-            pointHoverRadius: 6
+            pointRadius: 4.5,
+            pointHoverRadius: 7
           }
         ]
       },
@@ -7116,7 +7513,8 @@ function renderCharts() {
             position: "top",
             align: "end",
             labels: {
-              font: { family: 'Plus Jakarta Sans', weight: '700', size: 10 },
+              color: chartTheme.tickColor,
+              font: { family: "Plus Jakarta Sans", weight: "700", size: 10 },
               boxWidth: 12,
               padding: 12,
               usePointStyle: true,
@@ -7124,11 +7522,13 @@ function renderCharts() {
             }
           },
           tooltip: {
-            backgroundColor: "#0F172A",
-            titleFont: { family: 'Plus Jakarta Sans', weight: '700', size: 11 },
-            bodyFont: { family: 'JetBrains Mono', size: 11 },
+            backgroundColor: chartTheme.tooltipBg,
+            borderColor: chartTheme.tooltipBorder,
+            borderWidth: 1,
+            titleFont: { family: "Plus Jakarta Sans", weight: "700", size: 11 },
+            bodyFont: { family: "JetBrains Mono", size: 11 },
             padding: 10,
-            cornerRadius: 6,
+            cornerRadius: 8,
             callbacks: {
               label: (ctx) => {
                 if (ctx.datasetIndex === 0) {
@@ -7145,8 +7545,8 @@ function renderCharts() {
           x: {
             grid: { display: false },
             ticks: {
-              font: { family: 'Plus Jakarta Sans', weight: '600', size: 10 },
-              color: "#64748B"
+              font: { family: "Plus Jakarta Sans", weight: "600", size: 10 },
+              color: chartTheme.tickColor
             }
           },
           y: {
@@ -7155,16 +7555,16 @@ function renderCharts() {
             position: "left",
             min: minAvail,
             max: 100,
-            grid: { color: "#F1F5F9" },
+            grid: { color: chartTheme.gridColor },
             title: {
               display: true,
               text: "Availability %",
-              color: "#059669",
-              font: { family: 'Plus Jakarta Sans', weight: '700', size: 10 }
+              color: "#0891B2",
+              font: { family: "Plus Jakarta Sans", weight: "700", size: 10 }
             },
             ticks: {
-              font: { family: 'JetBrains Mono', size: 10 },
-              color: "#059669",
+              font: { family: "JetBrains Mono", size: 10 },
+              color: "#0891B2",
               callback: (val) => `${val}%`
             }
           },
@@ -7178,12 +7578,12 @@ function renderCharts() {
             title: {
               display: true,
               text: "Downtime (Mins)",
-              color: "#E60012",
-              font: { family: 'Plus Jakarta Sans', weight: '700', size: 10 }
+              color: "#F43F5E",
+              font: { family: "Plus Jakarta Sans", weight: "700", size: 10 }
             },
             ticks: {
-              font: { family: 'JetBrains Mono', size: 10 },
-              color: "#E60012",
+              font: { family: "JetBrains Mono", size: 10 },
+              color: "#F43F5E",
               callback: (val) => `${val}m`
             }
           }
@@ -7193,7 +7593,7 @@ function renderCharts() {
   }
 
   // -------------------------------------------------------------
-  // Chart 2A: Area Wise Downtime (Matching Red Yokohama Downtime Theme)
+  // Chart 2A: Area Wise Downtime (Vibrant Multi-Color Matched Per Area)
   // -------------------------------------------------------------
   const ctxAreaDt = document.getElementById("chartAreaDowntime");
   const areaDtBadge = document.getElementById("chartAreaDowntimeBadge");
@@ -7204,6 +7604,7 @@ function renderCharts() {
       const aRecs = records.filter(r => r.area === area);
       return aRecs.reduce((acc, r) => acc + (parseInt(r.downtimeMinutes, 10) || 0), 0);
     });
+    const areaDtPaletteItems = standardAreas.map((_, idx) => AREA_CHART_PALETTE[idx % AREA_CHART_PALETTE.length]);
 
     const totalAreaDt = areaDtData.reduce((a, b) => a + b, 0);
     if (areaDtBadge) {
@@ -7217,10 +7618,13 @@ function renderCharts() {
         datasets: [{
           label: "Downtime (mins)",
           data: areaDtData,
-          backgroundColor: "#E60012",
-          hoverBackgroundColor: "#B9000E",
-          borderRadius: 6,
-          borderSkipped: false
+          backgroundColor: makeVerticalGradientFactory(areaDtPaletteItems),
+          hoverBackgroundColor: areaDtPaletteItems.map(p => p.hover),
+          borderColor: areaDtPaletteItems.map(p => p.border),
+          borderWidth: 1,
+          borderRadius: { topLeft: 8, topRight: 8, bottomLeft: 2, bottomRight: 2 },
+          borderSkipped: false,
+          maxBarThickness: 44
         }]
       },
       options: {
@@ -7243,6 +7647,13 @@ function renderCharts() {
         plugins: {
           legend: { display: false },
           tooltip: {
+            backgroundColor: chartTheme.tooltipBg,
+            borderColor: chartTheme.tooltipBorder,
+            borderWidth: 1,
+            titleFont: { family: "Plus Jakarta Sans", weight: "700", size: 11 },
+            bodyFont: { family: "JetBrains Mono", size: 11 },
+            padding: 10,
+            cornerRadius: 8,
             callbacks: {
               label: (ctx) => {
                 const mins = ctx.raw;
@@ -7254,26 +7665,44 @@ function renderCharts() {
           }
         },
         scales: {
-          x: { grid: { display: false }, ticks: { font: { family: 'Plus Jakarta Sans', weight: '600', size: 10 }, color: "#64748B" } },
-          y: { grid: { color: "#F1F5F9" }, ticks: { font: { family: 'JetBrains Mono' }, color: "#64748B" } }
+          x: { grid: { display: false }, ticks: { font: { family: "Plus Jakarta Sans", weight: "600", size: 10 }, color: chartTheme.tickColor } },
+          y: { grid: { color: chartTheme.gridColor }, ticks: { font: { family: "JetBrains Mono", size: 10 }, color: chartTheme.tickColor } }
         }
       }
     });
   }
 
   // -------------------------------------------------------------
-  // Chart 2B: Process Wise Downtime
+  // Chart 2B: Process Wise Downtime (Dynamic Real Processes + Vibrant Multi-Color)
   // -------------------------------------------------------------
   const ctxProcDt = document.getElementById("chartProcessDowntime");
   const procDtBadge = document.getElementById("chartProcessDowntimeBadge");
   if (ctxProcDt) {
     if (processDowntimeInstance) processDowntimeInstance.destroy();
 
-    const topProcesses = ["Stage-1", "Unistage", "Stage-2", "Cutter", "Band", "Mixing", "Extrusion", "Bead Winding", "Curing", "3Roll"];
-    const procDtData = topProcesses.map(proc => {
-      const pRecs = records.filter(r => r.process === proc);
-      return pRecs.reduce((acc, r) => acc + (parseInt(r.downtimeMinutes, 10) || 0), 0);
+    const procMap = new Map();
+    records.forEach(r => {
+      const p = (r.process || "").trim();
+      if (!p || p.toUpperCase() === "ALL") return;
+      const dt = parseInt(r.downtimeMinutes, 10) || 0;
+      if (dt > 0) {
+        procMap.set(p, (procMap.get(p) || 0) + dt);
+      }
     });
+
+    let topProcesses;
+    let procDtData;
+    if (procMap.size > 0) {
+      const sortedProcs = Array.from(procMap.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 10);
+      topProcesses = sortedProcs.map(e => e[0]);
+      procDtData = sortedProcs.map(e => e[1]);
+    } else {
+      topProcesses = ["Tire Building", "Tire Curing", "Mixing", "Extrusion", "Biascutter", "Bead Building", "Slitting", "IT Infrastructure"];
+      procDtData = topProcesses.map(() => 0);
+    }
+    const procDtPaletteItems = topProcesses.map((_, idx) => MODERN_CHART_PALETTE[(idx + 6) % MODERN_CHART_PALETTE.length]);
 
     const totalProcDt = procDtData.reduce((a, b) => a + b, 0);
     if (procDtBadge) {
@@ -7287,10 +7716,13 @@ function renderCharts() {
         datasets: [{
           label: "Downtime (mins)",
           data: procDtData,
-          backgroundColor: "#E60012",
-          hoverBackgroundColor: "#B9000E",
-          borderRadius: 6,
-          borderSkipped: false
+          backgroundColor: makeVerticalGradientFactory(procDtPaletteItems),
+          hoverBackgroundColor: procDtPaletteItems.map(p => p.hover),
+          borderColor: procDtPaletteItems.map(p => p.border),
+          borderWidth: 1,
+          borderRadius: { topLeft: 8, topRight: 8, bottomLeft: 2, bottomRight: 2 },
+          borderSkipped: false,
+          maxBarThickness: 38
         }]
       },
       options: {
@@ -7299,14 +7731,21 @@ function renderCharts() {
         plugins: {
           legend: { display: false },
           tooltip: {
+            backgroundColor: chartTheme.tooltipBg,
+            borderColor: chartTheme.tooltipBorder,
+            borderWidth: 1,
+            titleFont: { family: "Plus Jakarta Sans", weight: "700", size: 11 },
+            bodyFont: { family: "JetBrains Mono", size: 11 },
+            padding: 10,
+            cornerRadius: 8,
             callbacks: {
               label: (ctx) => ` ${ctx.raw} mins (${(ctx.raw / 60).toFixed(1)} hrs)`
             }
           }
         },
         scales: {
-          x: { grid: { display: false }, ticks: { font: { family: 'Plus Jakarta Sans', weight: '600', size: 10 }, color: "#64748B" } },
-          y: { grid: { color: "#F1F5F9" }, ticks: { font: { family: 'JetBrains Mono' }, color: "#64748B" } }
+          x: { grid: { display: false }, ticks: { font: { family: "Plus Jakarta Sans", weight: "600", size: 10 }, color: chartTheme.tickColor } },
+          y: { grid: { color: chartTheme.gridColor }, ticks: { font: { family: "JetBrains Mono", size: 10 }, color: chartTheme.tickColor } }
         }
       }
     });
@@ -9348,166 +9787,167 @@ function isMachineAffectedByRecord(mach, r) {
 }
 window.isMachineAffectedByRecord = isMachineAffectedByRecord;
 
-// --- Speedometer Card Canvas Generator for Executive Excel Export ---
+// --- Modern Precision Telemetry Gauge Canvas Generator for Executive Excel Export ---
 function drawSpeedometerToCanvas(availPct, targetPct, uptimeHrs, dtHrs, dtMins) {
   try {
     if (typeof document === "undefined") return null;
     const canvas = document.createElement("canvas");
     canvas.width = 1080;
-    canvas.height = 640;
+    canvas.height = 660;
     const ctx = canvas.getContext("2d");
     if (!ctx) return null;
 
     // Background Card
     ctx.fillStyle = "#FFFFFF";
-    ctx.fillRect(0, 0, 1080, 640);
+    ctx.fillRect(0, 0, 1080, 660);
 
-    // Rounded card border
-    ctx.lineWidth = 4;
+    // Rounded card border + Prism Spectrum top accent
+    ctx.lineWidth = 3;
     ctx.strokeStyle = "#E2E8F0";
+    const prismGrad = ctx.createLinearGradient(8, 8, 1072, 8);
+    prismGrad.addColorStop(0, "#6366F1");
+    prismGrad.addColorStop(0.3, "#06B6D4");
+    prismGrad.addColorStop(0.6, "#10B981");
+    prismGrad.addColorStop(0.85, "#F59E0B");
+    prismGrad.addColorStop(1, "#EC4899");
+
     if (ctx.roundRect) {
       ctx.beginPath();
-      ctx.roundRect(8, 8, 1064, 624, 24);
+      ctx.roundRect(8, 8, 1064, 644, 24);
       ctx.stroke();
-      // Top Emerald accent
-      ctx.fillStyle = "#10B981";
+      ctx.fillStyle = prismGrad;
       ctx.beginPath();
-      ctx.roundRect(8, 8, 1064, 16, [24, 24, 0, 0]);
+      ctx.roundRect(8, 8, 1064, 14, [24, 24, 0, 0]);
       ctx.fill();
     } else {
-      ctx.strokeRect(8, 8, 1064, 624);
-      ctx.fillStyle = "#10B981";
-      ctx.fillRect(8, 8, 1064, 16);
+      ctx.strokeRect(8, 8, 1064, 644);
+      ctx.fillStyle = prismGrad;
+      ctx.fillRect(8, 8, 1064, 14);
     }
 
     // Header
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.font = "bold 26px 'Segoe UI', Arial, sans-serif";
-    ctx.fillStyle = "#0A0F1D";
+    ctx.font = "bold 24px 'Segoe UI', Arial, sans-serif";
+    ctx.fillStyle = "#0F172A";
     ctx.fillText("OVERALL AVAILABILITY", 540, 56);
 
-    const statusColor = availPct >= 99 ? "#059669" : (availPct >= 95 ? "#D97706" : "#DC2626");
-
-    // Speedometer Geometry
-    const cx = 540;
-    const cy = 360;
-    const rOut = 230;
-    const rIn = 170;
-
-    // Draw Arc: Math.PI to 2*Math.PI
-    // Red zone: Math.PI to Math.PI + 0.90 * Math.PI
-    ctx.beginPath();
-    ctx.arc(cx, cy, rOut, Math.PI, Math.PI + 0.90 * Math.PI);
-    ctx.arc(cx, cy, rIn, Math.PI + 0.90 * Math.PI, Math.PI, true);
-    ctx.closePath();
-    ctx.fillStyle = "#EF4444";
-    ctx.fill();
-
-    // Yellow zone: Math.PI + 0.90 * Math.PI to Math.PI + 0.989 * Math.PI
-    ctx.beginPath();
-    ctx.arc(cx, cy, rOut, Math.PI + 0.90 * Math.PI, Math.PI + 0.989 * Math.PI);
-    ctx.arc(cx, cy, rIn, Math.PI + 0.989 * Math.PI, Math.PI + 0.90 * Math.PI, true);
-    ctx.closePath();
-    ctx.fillStyle = "#F59E0B";
-    ctx.fill();
-
-    // Green zone: Math.PI + 0.989 * Math.PI to 2 * Math.PI
-    ctx.beginPath();
-    ctx.arc(cx, cy, rOut, Math.PI + 0.989 * Math.PI, 2 * Math.PI);
-    ctx.arc(cx, cy, rIn, 2 * Math.PI, Math.PI + 0.989 * Math.PI, true);
-    ctx.closePath();
-    ctx.fillStyle = "#10B981";
-    ctx.fill();
-
-    // Target Notch at 99%
-    const tAngle = Math.PI + (targetPct / 100.0) * Math.PI;
-    const tx1 = cx + (rIn - 10) * Math.cos(tAngle);
-    const ty1 = cy + (rIn - 10) * Math.sin(tAngle);
-    const tx2 = cx + (rOut + 10) * Math.cos(tAngle);
-    const ty2 = cy + (rOut + 10) * Math.sin(tAngle);
-    ctx.strokeStyle = "#0A0F1D";
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.moveTo(tx1, ty1);
-    ctx.lineTo(tx2, ty2);
-    ctx.stroke();
-
-    // Needle
     const clamped = Math.min(100, Math.max(0, availPct));
-    const nAngle = Math.PI + (clamped / 100.0) * Math.PI;
-    const nx = cx + (rOut - 20) * Math.cos(nAngle);
-    const ny = cy + (rOut - 20) * Math.sin(nAngle);
+    const palette = getGaugeSpectrumPalette("multi", clamped, true);
+    const statusColor = clamped >= 99 ? "#059669" : (clamped >= 95 ? "#D97706" : "#DC2626");
 
-    ctx.strokeStyle = "#E60012";
-    ctx.lineWidth = 8;
-    ctx.lineCap = "round";
+    // 244-deg Modern Radial Gauge Geometry
+    const cx = 540;
+    const cy = 295;
+    const R = 175;
+    const arcW = 30;
+    const startAngle = (148 * Math.PI) / 180;
+    const sweepAngle = (244 * Math.PI) / 180;
+    const endAngle = startAngle + sweepAngle;
+    const ratio = clamped / 100;
+    const valAngle = startAngle + ratio * sweepAngle;
+
+    // Outer calibrated ticks
+    for (let i = 0; i <= 40; i++) {
+      const f = i / 40;
+      const a = startAngle + f * sweepAngle;
+      const major = i % 10 === 0;
+      const r1 = R + arcW / 2 + 10;
+      const r2 = r1 + (major ? 16 : 8);
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+      ctx.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
+      ctx.strokeStyle = f <= ratio ? interpolateMultiStopColor(palette.stops, f) : "#CBD5E1";
+      ctx.lineWidth = major ? 4 : 2;
+      ctx.lineCap = "round";
+      ctx.stroke();
+    }
+
+    // Track arc
     ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.lineTo(nx, ny);
+    ctx.arc(cx, cy, R, startAngle, endAngle);
+    ctx.strokeStyle = "#E2E8F0";
+    ctx.lineWidth = arcW;
+    ctx.lineCap = "round";
     ctx.stroke();
 
-    // Center Hub Pin
-    ctx.fillStyle = "#0A0F1D";
+    // Multi-stop gradient progress sweep
+    const segs = 60;
+    for (let s = 0; s < segs; s++) {
+      const f0 = s / segs;
+      const f1 = (s + 1) / segs;
+      const a0 = startAngle + f0 * ratio * sweepAngle;
+      const a1 = startAngle + f1 * ratio * sweepAngle;
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, a0, Math.min(valAngle, a1 + 0.015));
+      ctx.strokeStyle = interpolateMultiStopColor(palette.stops, ((f0 + f1) * 0.5) * ratio);
+      ctx.lineWidth = arcW;
+      ctx.lineCap = (s === 0 || s === segs - 1) ? "round" : "butt";
+      ctx.stroke();
+    }
+
+    // Glowing perimeter orb indicator (zero overlap with center readout)
+    const ox = cx + Math.cos(valAngle) * R;
+    const oy = cy + Math.sin(valAngle) * R;
     ctx.beginPath();
-    ctx.arc(cx, cy, 16, 0, 2 * Math.PI);
+    ctx.arc(ox, oy, 16, 0, Math.PI * 2);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(ox, oy, 9, 0, Math.PI * 2);
+    ctx.fillStyle = palette.orbColor;
     ctx.fill();
 
-    // Center Digital Readout
-    ctx.font = "bold 56px 'Segoe UI', Arial, sans-serif";
-    ctx.fillStyle = statusColor;
-    ctx.fillText(availPct.toFixed(2) + "%", cx, 275);
+    // Unobstructed Center Digital Readout
+    ctx.font = "bold 62px 'Segoe UI', Arial, sans-serif";
+    ctx.fillStyle = "#0F172A";
+    ctx.fillText(clamped.toFixed(2) + "%", cx, cy - 8);
 
-    ctx.font = "bold 20px 'Segoe UI', Arial, sans-serif";
+    ctx.font = "bold 18px 'Segoe UI', Arial, sans-serif";
     ctx.fillStyle = "#94A3B8";
-    ctx.fillText("Availability", cx, 318);
+    ctx.fillText("AVAILABILITY", cx, cy + 36);
 
-    // Scale labels
-    ctx.font = "bold 22px 'Segoe UI', Arial, sans-serif";
-    ctx.fillStyle = "#64748B";
-    ctx.fillText("0%", cx - rOut - 24, cy + 30);
-    ctx.fillText("100%", cx + rOut + 24, cy + 30);
-
-    ctx.fillStyle = "#10B981";
-    ctx.fillText("Target: ≥" + targetPct.toFixed(1) + "%", cx, cy + 30);
+    const delta = clamped - targetPct;
+    ctx.font = "bold 19px 'Segoe UI', Arial, sans-serif";
+    ctx.fillStyle = statusColor;
+    ctx.fillText(`${delta >= 0 ? "+" : ""}${delta.toFixed(2)}% vs ${targetPct.toFixed(1)}% SLA`, cx, cy + 74);
 
     // Bottom Stat Boxes
-    const boxY = cy + 85;
+    const boxY = 485;
     ctx.fillStyle = "#ECFDF5";
     ctx.strokeStyle = "#A7F3D0";
     ctx.lineWidth = 2;
     if (ctx.roundRect) {
       ctx.beginPath();
-      ctx.roundRect(80, boxY, 420, 130, 16);
+      ctx.roundRect(80, boxY, 420, 128, 16);
       ctx.fill(); ctx.stroke();
     } else {
-      ctx.fillRect(80, boxY, 420, 130);
-      ctx.strokeRect(80, boxY, 420, 130);
+      ctx.fillRect(80, boxY, 420, 128);
+      ctx.strokeRect(80, boxY, 420, 128);
     }
-    ctx.font = "bold 20px 'Segoe UI', Arial, sans-serif";
+    ctx.font = "bold 18px 'Segoe UI', Arial, sans-serif";
     ctx.fillStyle = "#64748B";
     ctx.fillText("TOTAL UPTIME", 290, boxY + 40);
     ctx.font = "bold 32px 'Segoe UI', Arial, sans-serif";
     ctx.fillStyle = "#059669";
-    ctx.fillText(Math.round(uptimeHrs).toLocaleString() + " hrs", 290, boxY + 85);
+    ctx.fillText(Math.round(uptimeHrs).toLocaleString() + " hrs", 290, boxY + 86);
 
-    // Box 2: Total Downtime
-    ctx.fillStyle = "#FEF2F2";
-    ctx.strokeStyle = "#FECACA";
+    ctx.fillStyle = "#FFF1F2";
+    ctx.strokeStyle = "#FECDD3";
     if (ctx.roundRect) {
       ctx.beginPath();
-      ctx.roundRect(580, boxY, 420, 130, 16);
+      ctx.roundRect(580, boxY, 420, 128, 16);
       ctx.fill(); ctx.stroke();
     } else {
-      ctx.fillRect(580, boxY, 420, 130);
-      ctx.strokeRect(580, boxY, 420, 130);
+      ctx.fillRect(580, boxY, 420, 128);
+      ctx.strokeRect(580, boxY, 420, 128);
     }
-    ctx.font = "bold 20px 'Segoe UI', Arial, sans-serif";
+    ctx.font = "bold 18px 'Segoe UI', Arial, sans-serif";
     ctx.fillStyle = "#64748B";
     ctx.fillText("TOTAL DOWNTIME", 790, boxY + 40);
     ctx.font = "bold 32px 'Segoe UI', Arial, sans-serif";
-    ctx.fillStyle = "#DC2626";
-    ctx.fillText(dtHrs.toFixed(1) + " hrs (" + dtMins.toLocaleString() + "m)", 790, boxY + 85);
+    ctx.fillStyle = "#E11D48";
+    ctx.fillText(dtHrs.toFixed(1) + " hrs (" + dtMins.toLocaleString() + "m)", 790, boxY + 86);
 
     return canvas.toDataURL("image/png");
   } catch (err) {

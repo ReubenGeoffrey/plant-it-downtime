@@ -872,7 +872,8 @@
     const top10 = data.top10Machines.slice(0, 10);
     const labels = top10.map(m => `#${m.rank} ${m.code}`);
     const hours = top10.map(m => m.hours);
-    const colors = top10.map(m => m.isCritical ? "#DC2626" : "#E60012");
+    const rankedPalette = ["#E60012", "#F43F5E", "#F97316", "#F59E0B", "#EC4899", "#A855F7", "#6366F1", "#3B82F6", "#06B6D4", "#14B8A6"];
+    const colors = top10.map((m, idx) => m.isCritical ? "#DC2626" : rankedPalette[idx % rankedPalette.length]);
 
     chartInstances.rankedMachines = new Chart(canvas, {
       type: "bar",
@@ -926,6 +927,7 @@
     const labels = categories.map(c => c.category);
     const barHours = categories.map(c => c.hours);
     const cumPercentages = categories.map(c => c.cumPercent);
+    const paretoPalette = ["#6366F1", "#06B6D4", "#F43F5E", "#F59E0B", "#10B981", "#A855F7", "#EC4899", "#3B82F6", "#F97316", "#14B8A6"];
 
     chartInstances.pareto = new Chart(canvas, {
       type: "bar",
@@ -936,8 +938,8 @@
             type: "bar",
             label: "Downtime (Hours)",
             data: barHours,
-            backgroundColor: "rgba(230, 0, 18, 0.85)",
-            borderRadius: 4,
+            backgroundColor: categories.map((_, idx) => paretoPalette[idx % paretoPalette.length]),
+            borderRadius: 6,
             yAxisID: "y"
           },
           {
@@ -998,7 +1000,8 @@
     const data = computeDashboardTelemetry();
     const areas = data.areaMetrics.map(a => a.area);
     const avails = data.areaMetrics.map(a => a.availPercent);
-    const colors = avails.map(v => v >= 99.0 ? "#059669" : (v >= 95.0 ? "#D97706" : "#DC2626"));
+    const bulletPalette = ["#6366F1", "#06B6D4", "#10B981", "#F59E0B", "#F43F5E", "#A855F7", "#3B82F6", "#14B8A6"];
+    const colors = avails.map((v, idx) => v >= 99.0 ? bulletPalette[idx % bulletPalette.length] : (v >= 95.0 ? "#F59E0B" : "#DC2626"));
 
     chartInstances.bulletAvailability = new Chart(canvas, {
       type: "bar",
@@ -1009,14 +1012,14 @@
             label: "Availability %",
             data: avails,
             backgroundColor: colors,
-            borderRadius: 4,
-            barPercentage: 0.6
+            borderRadius: 6,
+            barPercentage: 0.65
           },
           {
             label: "Plant Target (99.0%)",
             data: areas.map(() => 99.0),
             type: "line",
-            borderColor: "#059669",
+            borderColor: "#6366F1",
             borderWidth: 2,
             borderDash: [5, 5],
             pointRadius: 0
@@ -1380,11 +1383,12 @@
     const spacing = 3.0;
     const startX = -((count - 1) * spacing) / 2;
 
+    const pillarPalette = [0x6366f1, 0x06b6d4, 0x10b981, 0xf59e0b, 0xf43f5e, 0xa855f7, 0x3b82f6, 0x14b8a6];
     areas.forEach((am, idx) => {
       const height = Math.max(0.6, (am.dtHours / 10) * 8 + 0.5);
       const geometry = new THREE.BoxGeometry(1.8, height, 1.8);
       
-      let colorHex = 0x059669;
+      let colorHex = pillarPalette[idx % pillarPalette.length];
       if (am.availPercent < 95.0) colorHex = 0xdc2626;
       else if (am.availPercent < 99.0) colorHex = 0xd97706;
 
