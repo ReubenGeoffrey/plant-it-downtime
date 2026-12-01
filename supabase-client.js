@@ -804,3 +804,94 @@ async function checkSupabaseConnection() {
   }
 }
 window.checkSupabaseConnection = checkSupabaseConnection;
+
+// ----------------------------------------------------------------------------
+// Comprehensive Live Database & System Health Diagnostic (Master Settings)
+// ----------------------------------------------------------------------------
+async function runDatabaseHealthAudit() {
+  const checkedAt = new Date().toISOString();
+  const env = getRuntimeEnvironment();
+  const pendingQueue = getPendingMutationQueue();
+  const headers = {
+    'apikey': SUPABASE_ANON_KEY,
+    'Authorization': `Bearer ${SUPABASE_ANON_KEY}`
+  };
+
+  const report = {
+    checkedAt,
+    environment: env.label,
+    isOnline: typeof navigator === 'undefined' ? true : navigator.onLine,
+    connected: false,
+    latencyMs: 0,
+    cloudIncidentCount: null,
+    cloudOpenCount: 0,
+    cloudCompletedCount: 0,
+    masterRowPresent: false,
+    cloudMasterStats: null,
+    extendedSchemaActive: false,
+    userAccountsCount: null,
+    pendingQueueCount: pendingQueue.length,
+    error: null
+  };
+
+  // 1. Connectivity + Latency + Full row count
+  const t0 = Date.now();
+  try {
+    const res = await fetch(`${REST_BASE}/incidents?select=id,status,date,area,downtime_minutes,closed_date&limit=2000`, {
+      method: 'GET',
+      headers
+    });
+    report.latencyMs = Date.now() - t0;
+    if (!res.ok) {
+      report.error = `HTTP ${res.status}`;
+      return report;
+    }
+    const rows = await res.json();
+    report.connected = true;
+    if (Array.isArray(rows)) {
+      const masterMarker = rows.find(r => r.id === 'SYS_CONFIG_MASTER_DATA');
+      report.masterRowPresent = !!masterMarker;
+      const realInc = rows.filter(r => r.id !== 'SYS_CONFIG_MASTER_DATA');
+      report.cloudIncidentCount = realInc.length;
+      report.cloudOpenCount = realInc.filter(r => r.status === 'Open').length;
+      report.cloudCompletedCount = realInc.filter(r => r.status === 'Completed' || r.status === 'Closed').length;
+    }
+  } catch (err) {
+    report.latencyMs = Date.now() - t0;
+    report.error = err.message || 'Network unreachable';
+    return report;
+  }
+
+  // 2. Parallel checks: Extended Schema, Master Data stats, User Accounts reachability
+  const [extRes, masterRes, usersRes] = await Promise.allSettled([
+    fetch(`${REST_BASE}/incidents?select=id,issue_time,closed_time,shift,created_by,created_by_name,updated_by,actor_name&limit=1`, { headers }),
+    fetchCloudMasterData(),
+    fetch(`${REST_BASE}/user_accounts?select=role&limit=10`, { headers })
+  ]);
+
+  if (extRes.status === 'fulfilled' && extRes.value && extRes.value.ok) {
+    report.extendedSchemaActive = true;
+  }
+
+  if (masterRes.status === 'fulfilled' && masterRes.value) {
+    const md = masterRes.value;
+    report.cloudMasterStats = {
+      machines: Array.isArray(md.machines) ? md.machines.length : 0,
+      areas: Array.isArray(md.areas) ? md.areas.length : 0,
+      natures: Array.isArray(md.natures) ? md.natures.length : 0,
+      categories: Array.isArray(md.categories) ? md.categories.length : 0,
+      responsibilities: Array.isArray(md.responsibilities) ? md.responsibilities.length : 0,
+      technicians: Array.isArray(md.technicians) ? md.technicians.length : 0
+    };
+  }
+
+  if (usersRes.status === 'fulfilled' && usersRes.value && usersRes.value.ok) {
+    try {
+      const uList = await usersRes.value.json();
+      if (Array.isArray(uList)) report.userAccountsCount = uList.length;
+    } catch (e) {}
+  }
+
+  return report;
+}
+window.runDatabaseHealthAudit = runDatabaseHealthAudit;

@@ -1328,9 +1328,9 @@ window.switchSettingsSubTab = function(subTab) {
     const panel = document.getElementById(`settingsPanel-${tab}`);
     if (btn) {
       if (tab === subTab) {
-        btn.className = "px-4 py-2 rounded-lg text-xs font-bold bg-slate-900 text-white shadow-sm transition-all flex items-center gap-2";
+        btn.className = "px-3 py-2 rounded-lg text-xs font-bold bg-slate-900 text-white shadow-sm transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer";
       } else {
-        btn.className = "px-4 py-2 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all flex items-center gap-2";
+        btn.className = "px-3 py-2 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer";
       }
     }
     if (panel) {
@@ -1357,6 +1357,9 @@ window.switchSettingsSubTab = function(subTab) {
   } else if (subTab === 'maintenance') {
     if (typeof updateMaintenanceLogCount === "function") {
       updateMaintenanceLogCount();
+    }
+    if (typeof renderDatabaseHealthPanel === "function") {
+      renderDatabaseHealthPanel(false);
     }
   }
 };
@@ -6038,8 +6041,10 @@ window.toggleRecordStatus = function(id) {
 
   rec.updatedBy = user.name || user.username || "Admin";
   saveToStorage();
-  if (typeof window.saveCloudIncident === "function") {
-    window.saveCloudIncident(rec).catch(e => console.warn("[Supabase] Cloud status toggle warning:", e));
+  if (typeof window.updateCloudIncident === "function") {
+    window.updateCloudIncident(rec).catch(e => console.warn("[Supabase] Cloud status toggle warning:", e));
+  } else if (typeof window.upsertCloudIncident === "function") {
+    window.upsertCloudIncident(rec).catch(e => console.warn("[Supabase] Cloud status toggle warning:", e));
   }
   renderRecordsTable();
   renderKPIs();
@@ -6119,6 +6124,270 @@ function updateMaintenanceLogCount() {
   }
 }
 window.updateMaintenanceLogCount = updateMaintenanceLogCount;
+
+// --- Live Database & Cloud System Health Monitor (Master Settings) ---
+const SUPABASE_CLEAN_MIGRATION_SQL = [
+  "ALTER TABLE public.incidents",
+  "  ADD COLUMN IF NOT EXISTS issue_time      TEXT DEFAULT '',",
+  "  ADD COLUMN IF NOT EXISTS closed_time     TEXT DEFAULT '',",
+  "  ADD COLUMN IF NOT EXISTS shift           TEXT DEFAULT '',",
+  "  ADD COLUMN IF NOT EXISTS created_by      TEXT DEFAULT '',",
+  "  ADD COLUMN IF NOT EXISTS created_by_name TEXT DEFAULT '',",
+  "  ADD COLUMN IF NOT EXISTS updated_by      TEXT DEFAULT '',",
+  "  ADD COLUMN IF NOT EXISTS actor_name      TEXT DEFAULT '';",
+  "",
+  "CREATE INDEX IF NOT EXISTS idx_incidents_date_area ON public.incidents (date DESC, area);",
+  "CREATE INDEX IF NOT EXISTS idx_incidents_status ON public.incidents (status);",
+  "NOTIFY pgrst, 'reload schema';"
+].join("\n");
+
+window.copySupabaseMigrationSql = async function() {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(SUPABASE_CLEAN_MIGRATION_SQL);
+      showToast("Clean SQL migration copied — paste into Supabase SQL Editor and click Run.", "success");
+      return;
+    }
+  } catch (e) {}
+  showToast("See docs/supabase_migration_2026_schema_rls.sql to copy migration SQL.", "info");
+};
+
+window.renderDatabaseHealthPanel = async function(showFeedback = false) {
+  const badgeEl = document.getElementById("dbHealthOverallBadge");
+  const metaEl = document.getElementById("dbHealthMetaText");
+  const cloudValEl = document.getElementById("healthCloudStatusVal");
+  const cloudSubEl = document.getElementById("healthCloudLatencySub");
+  const incValEl = document.getElementById("healthIncidentsVal");
+  const incSubEl = document.getElementById("healthIncidentsSub");
+  const masterValEl = document.getElementById("healthMasterVal");
+  const masterSubEl = document.getElementById("healthMasterSub");
+  const schemaValEl = document.getElementById("healthSchemaVal");
+  const queueSubEl = document.getElementById("healthQueueSub");
+  const checklistEl = document.getElementById("dbHealthChecklist");
+  const checkBtn = document.getElementById("btnRunDbHealthCheck");
+
+  if (!badgeEl || !checklistEl) return;
+
+  if (checkBtn) {
+    checkBtn.disabled = true;
+    checkBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i><span>Checking...</span>`;
+  }
+
+  let report = null;
+  try {
+    if (typeof window.runDatabaseHealthAudit === "function") {
+      report = await window.runDatabaseHealthAudit();
+    }
+  } catch (e) {
+    report = { connected: false, error: e.message || "Audit failed", latencyMs: 0, pendingQueueCount: 0 };
+  }
+
+  if (!report) {
+    report = { connected: false, error: "Supabase client unavailable", latencyMs: 0, pendingQueueCount: 0 };
+  }
+
+  // Local data integrity audit
+  const validAreasSet = new Set([...YOKOHAMA_AREAS, "ALL"]);
+  const localAreaMismatches = downtimeRecords.filter(r => {
+    const parts = String(r.area || "").split(",").map(s => s.trim()).filter(Boolean);
+    return parts.some(p => !validAreasSet.has(p));
+  }).length;
+  const localMachineAreaMismatches = YOKOHAMA_MACHINES.filter(m => !validAreasSet.has(m.area)).length;
+  const localBadDates = downtimeRecords.filter(r => !r.issueDate || !/^\d{4}-\d{2}-\d{2}$/.test(r.issueDate)).length;
+  const localNonPosDt = downtimeRecords.filter(r => (Number(r.downtimeMinutes) || 0) <= 0).length;
+  const localIntegrityIssues = localAreaMismatches + localMachineAreaMismatches + localBadDates + localNonPosDt;
+
+  const localCount = downtimeRecords.length;
+  const cloudCount = report.cloudIncidentCount;
+  const isParityOk = report.connected && cloudCount === localCount;
+
+  // Overall status badge
+  if (!report.connected) {
+    badgeEl.className = "inline-flex items-center gap-1.5 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-mono";
+    badgeEl.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></span> OFFLINE / DEGRADED`;
+  } else if (localIntegrityIssues > 0 || report.pendingQueueCount > 0 || !report.masterRowPresent) {
+    badgeEl.className = "inline-flex items-center gap-1.5 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-mono";
+    badgeEl.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span> ATTENTION NEEDED`;
+  } else {
+    badgeEl.className = "inline-flex items-center gap-1.5 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono";
+    badgeEl.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> ALL SYSTEMS HEALTHY`;
+  }
+
+  const timeStr = new Date().toLocaleTimeString();
+  if (metaEl) {
+    metaEl.textContent = `${report.environment || "Portal"} • Last audited at ${timeStr}`;
+  }
+
+  // 4 KPI Cards
+  if (cloudValEl) {
+    cloudValEl.textContent = report.connected ? "Connected" : "Disconnected";
+    cloudValEl.className = `text-base font-black font-mono ${report.connected ? "text-emerald-600" : "text-rose-600"}`;
+  }
+  if (cloudSubEl) {
+    cloudSubEl.textContent = report.connected
+      ? `Latency: ${report.latencyMs} ms (Supabase)`
+      : `Error: ${report.error || "Offline"}`;
+  }
+
+  if (incValEl) {
+    incValEl.textContent = report.connected ? `${cloudCount} Cloud / ${localCount} Local` : `${localCount} Local`;
+    incValEl.className = `text-base font-black font-mono ${isParityOk ? "text-slate-900" : "text-amber-600"}`;
+  }
+  if (incSubEl) {
+    incSubEl.textContent = report.connected
+      ? `${report.cloudOpenCount} Open • ${report.cloudCompletedCount} Completed`
+      : "Showing local browser cache";
+  }
+
+  const cloudMachCount = report.cloudMasterStats ? report.cloudMasterStats.machines : YOKOHAMA_MACHINES.length;
+  if (masterValEl) {
+    masterValEl.textContent = `${YOKOHAMA_MACHINES.length} Machines`;
+    masterValEl.className = `text-base font-black font-mono ${localMachineAreaMismatches === 0 ? "text-indigo-600" : "text-amber-600"}`;
+  }
+  if (masterSubEl) {
+    masterSubEl.textContent = `${YOKOHAMA_AREAS.length} Areas • ${masterCategories.length} Cats • ${cloudMachCount} Cloud`;
+  }
+
+  if (schemaValEl) {
+    schemaValEl.textContent = report.extendedSchemaActive ? "Full Schema" : "Base Schema";
+    schemaValEl.className = `text-base font-black font-mono ${report.extendedSchemaActive ? "text-emerald-600" : "text-amber-600"}`;
+  }
+  if (queueSubEl) {
+    queueSubEl.textContent = report.pendingQueueCount === 0
+      ? "Sync Queue: 0 pending"
+      : `${report.pendingQueueCount} pending offline write(s)`;
+  }
+
+  // 5-Point Diagnostic Checklist
+  const checkRow = (ok, warn, title, detail, actionHtml = "") => {
+    const icon = ok
+      ? `<span class="w-6 h-6 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0"><i class="fa-solid fa-check text-[10px]"></i></span>`
+      : (warn
+        ? `<span class="w-6 h-6 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center shrink-0"><i class="fa-solid fa-triangle-exclamation text-[10px]"></i></span>`
+        : `<span class="w-6 h-6 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shrink-0"><i class="fa-solid fa-xmark text-[10px]"></i></span>`);
+    const pill = ok
+      ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono">PASS</span>`
+      : (warn
+        ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 font-mono">ACTION</span>`
+        : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 font-mono">FAIL</span>`);
+    return `
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-3">
+        <div class="flex items-center gap-3 min-w-0">
+          ${icon}
+          <div class="min-w-0">
+            <div class="font-bold text-slate-800">${title}</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">${detail}</div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          ${actionHtml}
+          ${pill}
+        </div>
+      </div>
+    `;
+  };
+
+  checklistEl.innerHTML = [
+    checkRow(
+      report.connected,
+      false,
+      "Supabase PostgreSQL Cloud Connection",
+      report.connected
+        ? `Reachable in ${report.latencyMs}ms • User accounts verified (${report.userAccountsCount ?? "active"}).`
+        : `Unable to reach Supabase cloud (${escapeHtml(report.error || "Network error")}).`
+    ),
+    checkRow(
+      localIntegrityIssues === 0 && isParityOk,
+      report.connected && (!isParityOk || localIntegrityIssues > 0),
+      "Incident Logs Integrity & Cloud Parity",
+      localIntegrityIssues === 0 && isParityOk
+        ? `All ${localCount} incident records match Cloud DB with 0 invalid dates, 0 area mismatches, and 0 negative downtimes.`
+        : `Cloud: ${cloudCount ?? "?"} vs Local: ${localCount} • Area mismatches: ${localAreaMismatches}, Bad dates: ${localBadDates}, Non-positive DT: ${localNonPosDt}.`
+    ),
+    checkRow(
+      report.masterRowPresent && localMachineAreaMismatches === 0,
+      report.connected && (!report.masterRowPresent || localMachineAreaMismatches > 0),
+      "Cloud Master Registry Sync (SYS_CONFIG_MASTER_DATA)",
+      report.masterRowPresent
+        ? `Cloud master record active: ${cloudMachCount} machines, ${YOKOHAMA_AREAS.length} areas, ${masterNatures.length} natures, ${masterCategories.length} categories, ${technicians.length} personnel (${localMachineAreaMismatches} mismatches).`
+        : "Master registry marker missing in cloud — click Sync Cloud Now to push."
+    ),
+    checkRow(
+      report.extendedSchemaActive,
+      report.connected && !report.extendedSchemaActive,
+      "Extended Audit & Shift Columns (issue_time, closed_time, shift, audit trail)",
+      report.extendedSchemaActive
+        ? "All 7 extended columns are live in Supabase public.incidents."
+        : "Optional SQL migration not yet run in Supabase SQL Editor (safe fallback active so saves still work).",
+      !report.extendedSchemaActive
+        ? `<button type="button" onclick="copySupabaseMigrationSql()" class="px-2.5 py-1 rounded-md text-[10px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 cursor-pointer"><i class="fa-regular fa-copy mr-1"></i>Copy SQL</button>`
+        : ""
+    ),
+    checkRow(
+      report.pendingQueueCount === 0,
+      report.pendingQueueCount > 0,
+      "Offline Mutation Queue",
+      report.pendingQueueCount === 0
+        ? "All local changes are synchronized to Supabase (0 queued writes)."
+        : `${report.pendingQueueCount} change(s) waiting to sync — click Sync Cloud Now.`
+    )
+  ].join("");
+
+  if (checkBtn) {
+    checkBtn.disabled = false;
+    checkBtn.innerHTML = `<i class="fa-solid fa-stethoscope"></i><span>Run Health Check</span>`;
+  }
+
+  if (showFeedback) {
+    showToast(
+      report.connected ? `DB Health Audit Complete (${report.latencyMs}ms)` : "DB Health Check: Cloud Offline",
+      report.connected ? "success" : "warning"
+    );
+  }
+};
+
+window.forceCloudSyncFromSettings = async function() {
+  const btn = document.getElementById("btnForceCloudSync");
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i><span>Syncing...</span>`;
+  }
+  try {
+    if (typeof window.flushMutationQueue === "function") {
+      await window.flushMutationQueue();
+    }
+    if (typeof window.fetchCloudIncidents === "function") {
+      const fresh = await window.fetchCloudIncidents();
+      if (Array.isArray(fresh)) {
+        downtimeRecords = fresh;
+        window.downtimeRecords = downtimeRecords;
+        saveToStorage();
+      }
+    }
+    if (typeof window.saveCloudMasterData === "function") {
+      await window.saveCloudMasterData({
+        machines: YOKOHAMA_MACHINES,
+        areas: YOKOHAMA_AREAS,
+        natures: masterNatures,
+        categories: masterCategories,
+        responsibilities: masterResponsibilities,
+        technicians: technicians
+      });
+    }
+    if (typeof window.syncAllMasterDataUI === "function") {
+      window.syncAllMasterDataUI();
+    }
+    await renderDatabaseHealthPanel(false);
+    showToast("Cloud database & Master Registry synchronized successfully.", "success");
+  } catch (err) {
+    showToast(`Cloud sync error: ${err.message}`, "error");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = `<i class="fa-solid fa-cloud-arrow-up"></i><span>Sync Cloud Now</span>`;
+    }
+  }
+};
 
 // --- Destructive Actions & Confirmation Modal System (SEC-07: Admin Only + CONFIRM RESET) ---
 let pendingDestructiveAction = null; // 'CLEAR_ALL_LOGS' or 'RESET_DEFAULTS'

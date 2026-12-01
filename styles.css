@@ -1001,6 +1001,35 @@ body {
   border-color: rgba(244, 63, 94, 0.35);
 }
 
+/* Dark & Control-Room Support for Master Settings & DB Health Monitor */
+[data-theme="dark"] #viewSettingsContainer .bg-slate-50,
+[data-theme="control-room"] #viewSettingsContainer .bg-slate-50,
+[data-theme="dark"] #dbHealthChecklist,
+[data-theme="control-room"] #dbHealthChecklist {
+  background-color: var(--bg-card-subtle) !important;
+  border-color: var(--border-card) !important;
+}
+
+[data-theme="dark"] #viewSettingsContainer .text-slate-900,
+[data-theme="control-room"] #viewSettingsContainer .text-slate-900,
+[data-theme="dark"] #viewSettingsContainer .text-slate-800,
+[data-theme="control-room"] #viewSettingsContainer .text-slate-800 {
+  color: var(--text-primary) !important;
+}
+
+[data-theme="dark"] #viewSettingsContainer .text-slate-600,
+[data-theme="control-room"] #viewSettingsContainer .text-slate-600,
+[data-theme="dark"] #viewSettingsContainer .text-slate-500,
+[data-theme="control-room"] #viewSettingsContainer .text-slate-500 {
+  color: var(--text-muted) !important;
+}
+
+[data-theme="dark"] #viewSettingsContainer tbody,
+[data-theme="control-room"] #viewSettingsContainer tbody {
+  background-color: var(--bg-card) !important;
+  color: var(--text-secondary) !important;
+}
+
 /* Print Styles */
 @media print {
   body {
