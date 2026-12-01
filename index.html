@@ -42,7 +42,7 @@
       document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"><\\/script>');
     }
   </script>
-  <script src="supabase-client.js?v=3.0"></script>
+  <script src="supabase-client.js?v=3.1"></script>
 
   <!-- Firebase Cloud SDK v10 (Firestore & Auth for Google AI Studio / Cloud Deployments) -->
   <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
@@ -52,7 +52,7 @@
   
   <!-- Custom Yokohama Theme Stylesheet & Observability Design Tokens -->
   <link rel="stylesheet" href="tokens.css?v=1.0">
-  <link rel="stylesheet" href="styles.css?v=2.2">
+  <link rel="stylesheet" href="styles.css?v=2.3">
   
   <!-- Favicon with new Yokohama Logo -->
   <link rel="icon" type="image/png" href="favicon.png">
@@ -81,38 +81,38 @@
   
   <!-- Header Navigation -->
   <header class="bg-[#0F1115] text-white border-b border-slate-800 sticky top-0 z-40 shadow-lg">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="flex items-center justify-between h-16">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between gap-2 min-h-[4rem] py-2">
         
         <!-- Brand Title & Icon -->
-        <div class="flex items-center gap-3">
-          <div class="h-10 w-10 rounded-lg bg-red-600/20 border border-red-500/30 flex items-center justify-center text-[#E60012] shadow-xs">
-            <i class="fa-solid fa-industry text-lg"></i>
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="h-9 w-9 sm:h-10 sm:w-10 shrink-0 rounded-lg bg-red-600/20 border border-red-500/30 flex items-center justify-center text-[#E60012] shadow-xs">
+            <i class="fa-solid fa-industry text-base sm:text-lg"></i>
           </div>
-          <div>
-            <h1 class="text-xs sm:text-sm font-bold text-slate-200 tracking-wide uppercase">PLANT IT DOWNTIME MANAGEMENT PORTAL</h1>
+          <div class="min-w-0">
+            <h1 class="text-[11px] sm:text-sm font-bold text-slate-200 tracking-wide uppercase truncate">PLANT IT DOWNTIME MANAGEMENT PORTAL</h1>
           </div>
         </div>
 
         <!-- Live Shift & Clock Center/Right -->
-        <div class="flex items-center gap-3">
-          <div id="current-shift-badge" class="px-2.5 py-1 rounded-full text-xs font-bold border flex items-center gap-1.5 bg-emerald-500/20 text-emerald-300 border-emerald-500/30">
+        <div class="flex items-center gap-1.5 sm:gap-3 shrink-0">
+          <div id="current-shift-badge" class="hidden md:flex px-2.5 py-1 rounded-full text-xs font-bold border items-center gap-1.5 whitespace-nowrap bg-emerald-500/20 text-emerald-300 border-emerald-500/30">
             <span class="w-2 h-2 rounded-full bg-current animate-pulse"></span> <span id="current-shift-text">Shift A (7am - 3pm)</span>
           </div>
           
-          <div id="live-clock" class="hidden sm:flex items-center gap-2 text-xs bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-800 font-mono text-white">
+          <div id="live-clock" class="hidden lg:flex items-center gap-2 text-xs bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-800 font-mono text-white whitespace-nowrap">
             <span id="live-clock-date" class="text-slate-400 font-medium"></span> <span id="live-clock-time" class="text-white font-bold tracking-wider"></span>
           </div>
 
           <!-- Live Cloud Sync Button (Supabase Cloud Sync - Hidden on Login Page, Unlocked Post-Auth) -->
-          <button type="button" id="btnCloudSync" onclick="triggerManualCloudSync()" class="hidden px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-900 hover:bg-slate-800 text-emerald-400 border border-emerald-500/30 transition-all items-center gap-1.5 shadow-xs active:scale-95 cursor-pointer" title="Sync downtime records &amp; accounts with Supabase Cloud Database">
+          <button type="button" id="btnCloudSync" onclick="triggerManualCloudSync()" class="hidden px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-900 hover:bg-slate-800 text-emerald-400 border border-emerald-500/30 transition-all items-center gap-1.5 shadow-xs active:scale-95 cursor-pointer whitespace-nowrap" title="Sync downtime records &amp; accounts with Supabase Cloud Database">
             <i id="cloudSyncIcon" class="fa-solid fa-cloud-arrow-up text-emerald-400 text-xs"></i>
             <span id="cloudSyncText" class="font-mono text-[11px] hidden sm:inline">Cloud Sync</span>
             <span id="cloudSyncPulse" class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
           </button>
 
           <!-- Dynamic Auth Button / Logged in User Badge -->
-          <div id="headerAuthAction"></div>
+          <div id="headerAuthAction" class="shrink-0"></div>
         </div>
       </div>
     </div>
@@ -200,7 +200,7 @@
          TAB 1 VIEW: IT DOWN TIME ENTRY (Always Open)
          ========================================================================= -->
     <div id="viewEntryContainer">
-    <section id="form-card" class="card-modern card-highlight-red p-6 sm:p-8 bg-white shadow-xl relative overflow-hidden">
+    <section id="form-card" class="card-modern card-highlight-red p-6 sm:p-8 bg-white shadow-xl relative overflow-visible scroll-mt-36">
       
       <!-- Form Header -->
       <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-6 mb-6 border-b border-slate-200 gap-4">
@@ -217,15 +217,16 @@
         </div>
 
         <!-- Quick Form Actions -->
-        <div class="flex items-center gap-2 ml-4 sm:ml-0">
+        <div class="flex items-center gap-2 sm:ml-0">
           <button type="button" id="btn-clear-form" class="btn-yoko-outline text-xs py-1.5 px-3 text-amber-700 bg-amber-50 hover:bg-amber-100 border-amber-200">
-            <i class="fa-solid fa-rotate-left text-amber-600"></i> Clear Data
+            <i class="fa-solid fa-rotate-left text-amber-600"></i> Clear Form
           </button>
         </div>
       </div>
 
       <!-- Form Inputs Grid -->
       <form id="downtimeForm" class="space-y-6">
+        <input type="hidden" id="shift" name="shift" value="">
         
         <!-- ROW 1: Issue Date, Nature of Issue, Area of Issue, Machine Code -->
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -237,8 +238,7 @@
             </label>
             <div class="grid grid-cols-5 gap-1.5">
               <div class="col-span-3 relative">
-                <input type="date" id="issueDate" name="issueDate" required onchange="handleDateTimeChange()" class="form-input-modern pr-8 font-medium text-xs">
-                <i class="fa-regular fa-calendar absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none text-xs"></i>
+                <input type="date" id="issueDate" name="issueDate" required onchange="handleDateTimeChange()" class="form-input-modern px-2.5 font-medium text-xs">
               </div>
               <div class="col-span-2 relative">
                 <input type="time" id="issueTime" name="issueTime" onchange="handleDateTimeChange()" class="form-input-modern px-2 font-medium text-xs font-mono" title="Incident Start Time">
@@ -251,7 +251,7 @@
             <label class="form-label-modern">
               Nature of Issue <span class="required-star">*</span>
             </label>
-            <input type="hidden" id="nature" name="nature" value="MES">
+            <input type="hidden" id="nature" name="nature" value="">
             <div id="natureContainer" class="flex items-center gap-1.5 flex-wrap p-1 bg-slate-100 rounded-xl border border-slate-200 min-h-[42px]">
               <!-- Dynamically populated from masterNatures in app.js -->
             </div>
@@ -334,7 +334,7 @@
             </button>
 
             <!-- Popover Panel for Machine Selection -->
-            <div id="panelFormMachineDropdown" class="hidden absolute left-0 top-full mt-1.5 w-full sm:min-w-[340px] bg-white rounded-xl shadow-2xl border border-slate-200 z-50 p-3 space-y-2">
+            <div id="panelFormMachineDropdown" class="hidden absolute left-0 lg:left-auto lg:right-0 top-full mt-1.5 w-full sm:min-w-[340px] max-w-[calc(100vw-2rem)] bg-white rounded-xl shadow-2xl border border-slate-200 z-50 p-3 space-y-2">
               <!-- Search inside Machine Dropdown -->
               <div class="relative">
                 <input type="text" id="searchFormMachine" oninput="filterFormMachineList()" placeholder="Search machine code, name, process..." class="form-input-modern pl-8 py-1.5 text-xs w-full">
@@ -368,44 +368,44 @@
 
         </div>
 
-        <!-- ROW 2: Downtime Metrics (Min, Affected, Total), Category, Issue Details, Action Plan Taken -->
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4">
+        <!-- ROW 2a: Downtime Metrics (Min, Affected, Total) & Category -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           
           <!-- 6a. Downtime Min (Per Machine) -->
-          <div class="lg:col-span-1">
+          <div>
             <label class="form-label-modern" for="downtimeMinutes" title="Breakdown duration per machine in minutes">
               Downtime Min <span class="required-star">*</span>
             </label>
             <div class="relative">
-              <input type="number" id="downtimeMinutes" name="downtimeMinutes" min="1" max="100000" placeholder="Min" required oninput="calculateTotalDowntime()" class="form-input-modern font-mono font-bold text-red-600 text-base pr-10">
-              <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400">mins</span>
+              <input type="number" id="downtimeMinutes" name="downtimeMinutes" min="1" max="100000" step="1" placeholder="Min" required oninput="calculateTotalDowntime()" class="form-input-modern font-mono font-bold text-red-600 text-base pr-12">
+              <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400">mins</span>
             </div>
           </div>
 
           <!-- 6b. No of Machines Affected -->
-          <div class="lg:col-span-1">
+          <div>
             <label class="form-label-modern" for="affectedMachines" title="Number of machines affected by this downtime event">
               No of Machines <span class="required-star">*</span>
             </label>
             <div class="relative">
-              <input type="number" id="affectedMachines" name="affectedMachines" min="1" max="1000" value="1" required oninput="calculateTotalDowntime()" class="form-input-modern font-mono font-bold text-slate-800 text-base pr-10">
-              <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400">qty</span>
+              <input type="number" id="affectedMachines" name="affectedMachines" min="1" max="1000" step="1" value="1" required oninput="this.dataset.manualOverride='true'; calculateTotalDowntime()" class="form-input-modern font-mono font-bold text-slate-800 text-base pr-10">
+              <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400">qty</span>
             </div>
           </div>
 
           <!-- 6c. Total Downtime Mins (Auto-Calculated) -->
-          <div class="lg:col-span-1">
+          <div>
             <label class="form-label-modern" for="totalDowntimeMinutes" title="Total Downtime Min = Downtime Min * No of Machines Affected">
               Total DT Mins
             </label>
             <div class="relative">
-              <input type="number" id="totalDowntimeMinutes" name="totalDowntimeMinutes" readonly placeholder="0" class="form-input-modern font-mono font-black text-red-700 bg-red-50/70 border-red-200 text-base pr-10 cursor-not-allowed">
-              <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-red-500">mins</span>
+              <input type="number" id="totalDowntimeMinutes" name="totalDowntimeMinutes" readonly placeholder="0" class="form-input-modern font-mono font-black text-red-700 bg-red-50/70 border-red-200 text-base pr-12 cursor-not-allowed">
+              <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-red-500">mins</span>
             </div>
           </div>
 
           <!-- 7. Category -->
-          <div class="lg:col-span-1">
+          <div>
             <label class="form-label-modern" for="category">
               Category <span class="required-star">*</span>
             </label>
@@ -414,8 +414,13 @@
             </select>
           </div>
 
+        </div>
+
+        <!-- ROW 2b: Issue Details & Action Plan Taken (Generous Full-Width Split) -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+
           <!-- 8. Issue Details (Manual Type) -->
-          <div class="lg:col-span-1">
+          <div>
             <label class="form-label-modern" for="issueDetails">
               Issue Details <span class="required-star">*</span>
             </label>
@@ -423,7 +428,7 @@
           </div>
 
           <!-- 9. Action Plan Taken (Manual Type) -->
-          <div class="lg:col-span-1">
+          <div>
             <label class="form-label-modern" for="actionPlan">
               Action Plan Taken
             </label>
@@ -452,8 +457,7 @@
             </label>
             <div class="grid grid-cols-5 gap-1.5">
               <div class="col-span-3 relative">
-                <input type="date" id="closedDate" name="closedDate" disabled onchange="handleDateTimeChange()" class="form-input-modern pr-8 font-medium text-xs">
-                <i class="fa-regular fa-calendar-check absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none text-xs"></i>
+                <input type="date" id="closedDate" name="closedDate" disabled onchange="handleDateTimeChange()" class="form-input-modern px-2.5 font-medium text-xs">
               </div>
               <div class="col-span-2 relative">
                 <input type="time" id="closedTime" name="closedTime" disabled onchange="handleDateTimeChange()" class="form-input-modern px-2 font-medium text-xs font-mono" title="Incident End Time">
@@ -468,17 +472,17 @@
                 Responsible Person <span class="required-star">*</span>
               </label>
               <div class="flex items-center gap-2">
-                <button type="button" id="btn-add-technician" class="text-[11px] font-bold text-red-600 hover:text-red-700 flex items-center gap-1" title="Add New Responsible Person">
+                <button type="button" id="btn-add-technician" class="text-[11px] font-bold text-red-600 hover:text-red-700 flex items-center gap-1 cursor-pointer" title="Add New Responsible Person">
                   <i class="fa-solid fa-plus text-[9px]"></i> Add
                 </button>
-                <button type="button" id="btn-edit-technician" onclick="promptEditSelectedTechnician()" class="text-[11px] font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1" title="Edit / Rename selected Responsible Person">
+                <button type="button" id="btn-edit-technician" onclick="promptEditSelectedTechnician()" class="text-[11px] font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1 cursor-pointer" title="Edit / Rename selected Responsible Person">
                   <i class="fa-solid fa-pencil text-[9px]"></i> Edit
                 </button>
               </div>
             </div>
-            <select id="solvedBy" name="solvedBy" required class="form-input-modern font-bold text-slate-800">
-              <option value="">-- Select Responsible Person --</option>
-              <!-- Populated in app.js: Srinivas, Narayana, Bharadwaj, Jagadeesh, Pardhu, etc. -->
+            <select id="solvedBy" name="solvedBy" required class="form-input-modern font-bold text-slate-800 text-sm">
+              <option value="">-- Select Person --</option>
+              <!-- Populated in app.js -->
             </select>
           </div>
 
@@ -488,13 +492,13 @@
               Closure Status <span class="required-star">*</span>
             </label>
             <input type="hidden" id="closureStatus" name="closureStatus" value="Open">
-            <div class="segmented-control">
-              <div id="btn-status-completed" class="segmented-option">
+            <div class="segmented-control" role="group" aria-label="Closure Status">
+              <button type="button" id="btn-status-completed" class="segmented-option" aria-pressed="false">
                 <i class="fa-solid fa-circle-check text-xs"></i> Completed
-              </div>
-              <div id="btn-status-open" class="segmented-option active-open">
+              </button>
+              <button type="button" id="btn-status-open" class="segmented-option active-open" aria-pressed="true">
                 <i class="fa-solid fa-circle-exclamation text-xs"></i> Open
-              </div>
+              </button>
             </div>
           </div>
 
@@ -505,20 +509,17 @@
           <label class="form-label-modern" for="remarks">
             Remarks (Optional)
           </label>
-          <textarea id="remarks" name="remarks" rows="2" placeholder="Enter root cause analysis, spare part part-number, or shift handover notes..." class="form-input-modern"></textarea>
+          <textarea id="remarks" name="remarks" rows="2" placeholder="Enter root cause analysis, spare part number, or shift handover notes..." class="form-input-modern"></textarea>
         </div>
 
         <!-- Bottom Form Buttons (Yokohama Red & Yellow Action Buttons) -->
         <div class="flex flex-wrap items-center justify-between pt-4 border-t border-slate-200 gap-3">
-          
-
-
           <div class="flex items-center justify-between w-full">
             <button type="button" onclick="handleConfirmClearForm()" class="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-300 shadow-2xs transition-all active:scale-95 cursor-pointer">
               <i class="fa-solid fa-eraser mr-1 text-slate-400"></i> Clear Form
             </button>
             <button type="submit" id="btn-save-record" class="btn-yoko-red shadow-lg active:scale-95">
-              <i class="fa-solid fa-floppy-disk mr-1.5"></i> Save Data
+              <i class="fa-solid fa-floppy-disk mr-1.5"></i> Save Entry
             </button>
           </div>
         </div>
@@ -2728,7 +2729,7 @@
   </footer>
 
   <!-- Application Logic -->
-  <script src="app.js?v=6.0"></script>
+  <script src="app.js?v=6.1"></script>
   <!-- Enterprise Observability & Advanced Visualizations Engine -->
   <script src="observability-dashboard.js?v=1.0"></script>
 

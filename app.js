@@ -37,11 +37,10 @@ const INITIAL_AREAS_BACKUP = [
   "FID",
   "IT Infra",
   "Mixing Shed",
-  "Plant 4",
   "Plant-1",
   "Plant-2",
   "Plant-3",
-  "Plant-4"
+  "Plant 4"
 ];
 const INITIAL_PROCESSES_BACKUP = [
   "3 Roll",
@@ -115,6 +114,24 @@ function rebuildMachineMap() {
   window.MACHINE_MAP = MACHINE_MAP;
 }
 rebuildMachineMap();
+
+// Canonical area normalization ("Plant 1" === "Plant-1", "4Roll shed" === "4 Roll Shed", "IT infra" === "IT Infra")
+function normalizeAreaKey(area) {
+  return String(area || "").replace(/[-\s_]+/g, "").toLowerCase();
+}
+window.normalizeAreaKey = normalizeAreaKey;
+
+function resolveCanonicalArea(areaName) {
+  const raw = String(areaName || "").trim();
+  if (!raw) return "";
+  const key = normalizeAreaKey(raw);
+  const areasList = (typeof YOKOHAMA_AREAS !== "undefined" && Array.isArray(YOKOHAMA_AREAS)) ? YOKOHAMA_AREAS : [];
+  const exact = areasList.find(a => a === raw);
+  if (exact) return exact;
+  const matched = areasList.find(a => normalizeAreaKey(a) === key);
+  return matched || raw;
+}
+window.resolveCanonicalArea = resolveCanonicalArea;
 
 // --- Technician Directory ---
 const DEFAULT_TECHNICIANS = [
@@ -419,17 +436,19 @@ function setCriticalMachine(val) {
   const btnYes = document.getElementById("btn-crit-yes");
   const btnNo = document.getElementById("btn-crit-no");
   const badge = document.getElementById("criticalBadge");
-  const machineSelect = document.getElementById("machineNo");
+  const machineBtn = document.getElementById("btnToggleFormMachineDropdown");
 
   if (hiddenInput) hiddenInput.value = isCrit ? "Yes" : "No";
 
   if (btnYes && btnNo) {
+    btnYes.setAttribute("aria-pressed", isCrit ? "true" : "false");
+    btnNo.setAttribute("aria-pressed", isCrit ? "false" : "true");
     if (isCrit) {
-      btnYes.className = "px-2.5 py-0.5 text-[10px] font-black rounded-md bg-red-600 text-white shadow-sm ring-1 ring-red-400 transition-all";
-      btnNo.className = "px-2.5 py-0.5 text-[10px] font-bold rounded-md text-slate-500 hover:text-slate-800 transition-all";
+      btnYes.className = "px-2.5 py-0.5 text-[10px] font-black rounded-md bg-red-600 text-white shadow-sm ring-1 ring-red-400 transition-all cursor-pointer";
+      btnNo.className = "px-2.5 py-0.5 text-[10px] font-bold rounded-md text-slate-500 hover:text-slate-800 transition-all cursor-pointer";
     } else {
-      btnNo.className = "px-2.5 py-0.5 text-[10px] font-bold rounded-md bg-white text-slate-800 shadow-sm transition-all";
-      btnYes.className = "px-2.5 py-0.5 text-[10px] font-bold rounded-md text-slate-500 hover:text-red-600 transition-all";
+      btnNo.className = "px-2.5 py-0.5 text-[10px] font-bold rounded-md bg-white text-slate-800 shadow-sm transition-all cursor-pointer";
+      btnYes.className = "px-2.5 py-0.5 text-[10px] font-bold rounded-md text-slate-500 hover:text-red-600 transition-all cursor-pointer";
     }
   }
 
@@ -443,11 +462,11 @@ function setCriticalMachine(val) {
     }
   }
 
-  if (machineSelect) {
+  if (machineBtn) {
     if (isCrit) {
-      machineSelect.classList.add("border-red-400", "focus:border-red-600", "focus:ring-red-200");
+      machineBtn.classList.add("border-red-400", "ring-1", "ring-red-200");
     } else {
-      machineSelect.classList.remove("border-red-400", "focus:border-red-600", "focus:ring-red-200");
+      machineBtn.classList.remove("border-red-400", "ring-1", "ring-red-200");
     }
   }
 }
@@ -487,8 +506,8 @@ window.handleDateTimeChange = function() {
 
   const issueDate = issueDateEl?.value;
   const issueTime = issueTimeEl?.value;
-  const closedDate = closedDateEl?.value;
-  const closedTime = closedTimeEl?.value;
+  const closedDate = closedDateEl && !closedDateEl.disabled ? closedDateEl.value : "";
+  const closedTime = closedTimeEl && !closedTimeEl.disabled ? closedTimeEl.value : "";
 
   // 1. Shift determination from start time (Shift A: 07:00-14:59, Shift B: 15:00-22:59, Shift C: 23:00-06:59)
   if (issueTime) {
@@ -505,7 +524,12 @@ window.handleDateTimeChange = function() {
     if (shiftInput) shiftInput.value = shiftName;
   }
 
-  // 2. Duration calculation
+  // 2. Duration calculation & chronology validation
+  if (issueDate && closedDate && closedDate < issueDate) {
+    showToast(`Closed Date (${closedDate}) cannot be earlier than Issue Date (${issueDate}).`, "warning");
+    return;
+  }
+
   if (issueDate && issueTime && closedDate && closedTime) {
     const start = new Date(`${issueDate}T${issueTime}`);
     const end = new Date(`${closedDate}T${closedTime}`);
@@ -514,11 +538,10 @@ window.handleDateTimeChange = function() {
       const mins = Math.round(diffMs / 60000);
       if (downtimeMinutesEl) {
         downtimeMinutesEl.value = mins;
-        const affEl = document.getElementById("affectedMachines");
-        const aff = parseInt(affEl?.value, 10) || 1;
-        const totEl = document.getElementById("totalDowntimeMinutes");
-        if (totEl) totEl.value = mins * aff;
+        calculateTotalDowntime();
       }
+    } else {
+      showToast("Closed End Time must be later than Issue Start Time.", "warning");
     }
   }
 };
@@ -546,15 +569,17 @@ window.mountAuthenticatedApp = function(currentUser) {
       clone.querySelector("#tabBtnLogs")?.remove();
       clone.querySelector("#tabBtnAll")?.remove();
       clone.querySelector("#tabBtnSettings")?.remove();
-      clone.querySelector("#kpiView")?.remove();
-      clone.querySelector("#logsView")?.remove();
-      clone.querySelector("#settingsView")?.remove();
+      clone.querySelector("#analytics-section")?.remove();
+      clone.querySelector("#table-section")?.remove();
+      clone.querySelector("#viewSettingsContainer")?.remove();
+      clone.querySelector("#adminProtectedSections")?.remove();
       clone.querySelector("#sectionAdvancedBars")?.remove();
       clone.querySelector("#headerExportButtons")?.remove();
       clone.querySelector("#btn-add-technician")?.remove();
+      clone.querySelector("#btn-edit-technician")?.remove();
     } else if (currentUser.role === "SUPERVISOR") {
       clone.querySelector("#tabBtnSettings")?.remove();
-      clone.querySelector("#settingsView")?.remove();
+      clone.querySelector("#viewSettingsContainer")?.remove();
       clone.querySelector("#btnEmptyIncidentLogs")?.remove();
     }
 
@@ -657,7 +682,9 @@ async function fetchAuthenticatedCloudData(user) {
           if (Array.isArray(mData.technicians) && mData.technicians.length > 0) technicians = mData.technicians;
           
           if (typeof window.syncAllMasterDataUI === "function") {
+            window._skipNextMasterCloudSave = true;
             window.syncAllMasterDataUI();
+            window._skipNextMasterCloudSave = false;
           }
         } else if (hasLocalMaster && typeof window.saveCloudMasterData === "function") {
           window.saveCloudMasterData({
@@ -1187,8 +1214,9 @@ function updateAuthUI(currentUser) {
       else btnEmptyLogs.classList.add("hidden");
     }
 
-    // Role-based visibility of Quick Add Technician button (Supervisor & Admin only - UI-03)
+    // Role-based visibility of Quick Add / Edit Technician buttons (Supervisor & Admin only - UI-03)
     const btnAddNewTech = document.getElementById("btn-add-technician");
+    const btnEditTech = document.getElementById("btn-edit-technician");
     if (btnAddNewTech) {
       if (currentUser.role === "OPERATOR") {
         btnAddNewTech.classList.add("hidden");
@@ -1196,6 +1224,15 @@ function updateAuthUI(currentUser) {
       } else {
         btnAddNewTech.classList.remove("hidden");
         btnAddNewTech.disabled = false;
+      }
+    }
+    if (btnEditTech) {
+      if (currentUser.role === "OPERATOR") {
+        btnEditTech.classList.add("hidden");
+        btnEditTech.disabled = true;
+      } else {
+        btnEditTech.classList.remove("hidden");
+        btnEditTech.disabled = false;
       }
     }
 
@@ -1900,7 +1937,8 @@ window.renderMasterAreasGrid = function() {
   if (badge) badge.textContent = `${YOKOHAMA_AREAS.length} Areas`;
 
   grid.innerHTML = YOKOHAMA_AREAS.map(area => {
-    const machCount = YOKOHAMA_MACHINES.filter(m => m.area === area).length;
+    const areaKey = normalizeAreaKey(area);
+    const machCount = YOKOHAMA_MACHINES.filter(m => normalizeAreaKey(m.area) === areaKey).length;
     return `
       <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-2 shadow-2xs hover:bg-white hover:border-slate-300 transition-all group">
         <div class="overflow-hidden">
@@ -2251,6 +2289,7 @@ window.handleSavePersonnelMaster = function(e) {
     downtimeRecords.forEach(r => {
       if (r.solvedBy && r.solvedBy.toLowerCase() === editingName.toLowerCase()) {
         r.solvedBy = newName;
+        r.responsiblePerson = newName;
         updatedCount++;
       }
     });
@@ -2559,7 +2598,7 @@ function initResponsibilityDropdown() {
 }
 
 // --- Local Storage Management ---
-function saveMasterDataToStorage() {
+function saveMasterDataToStorage(skipCloud = false) {
   try {
     localStorage.setItem("YOKOHAMA_MASTER_MACHINES", JSON.stringify(YOKOHAMA_MACHINES));
     localStorage.setItem("YOKOHAMA_MASTER_AREAS", JSON.stringify(YOKOHAMA_AREAS));
@@ -2570,6 +2609,10 @@ function saveMasterDataToStorage() {
     localStorage.setItem("YOKOHAMA_MASTER_VERSION", "2026_master_v2");
     if (typeof technicians !== "undefined" && Array.isArray(technicians)) {
       localStorage.setItem("YOKOHAMA_TECHNICIANS", JSON.stringify(technicians));
+    }
+
+    if (skipCloud || window._skipNextMasterCloudSave) {
+      return;
     }
 
     const masterConfig = {
@@ -2972,8 +3015,9 @@ async function initStorage() {
 }
 window.initStorage = initStorage;
 
-function saveToStorage() {
+function saveToStorage(skipCloudBulk = false) {
   localStorage.setItem("YOKOHAMA_DOWNTIME_RECORDS", JSON.stringify(downtimeRecords));
+  if (skipCloudBulk) return;
   if (typeof window.isFirebaseActive === "function" && window.isFirebaseActive() && typeof window.bulkUpsertFirebaseIncidents === "function") {
     window.bulkUpsertFirebaseIncidents(downtimeRecords).catch(e => console.warn("[Firebase] Sync notice:", e));
   } else if (typeof window.bulkUpsertCloudIncidents === "function" && Array.isArray(downtimeRecords) && downtimeRecords.length > 0) {
@@ -3010,7 +3054,9 @@ window.triggerManualCloudSync = async function() {
           if (Array.isArray(cloudMaster.technicians) && cloudMaster.technicians.length > 0) technicians = cloudMaster.technicians;
           
           if (typeof window.syncAllMasterDataUI === "function") {
+            window._skipNextMasterCloudSave = true;
             window.syncAllMasterDataUI();
+            window._skipNextMasterCloudSave = false;
           }
         } else {
           // Push current master settings to cloud
@@ -3179,7 +3225,7 @@ function initLiveClock() {
     }
 
     if (shiftEl) {
-      shiftEl.className = `px-2.5 py-1 rounded-full text-xs font-bold border flex items-center gap-1.5 ${shiftColor}`;
+      shiftEl.className = `hidden md:flex px-2.5 py-1 rounded-full text-xs font-bold border items-center gap-1.5 whitespace-nowrap ${shiftColor}`;
       shiftEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-current animate-pulse"></span> ${shiftName}`;
     }
   }
@@ -3194,7 +3240,7 @@ function initAreasDropdowns() {
   const areaFormSelect = document.getElementById("area");
   const areaFilterSelect = document.getElementById("filterArea");
 
-  if (areaFormSelect) {
+  if (areaFormSelect && areaFormSelect.tagName === "SELECT") {
     areaFormSelect.innerHTML = '<option value="">-- Select Area / Plant --</option>';
     YOKOHAMA_AREAS.forEach(area => {
       const opt = document.createElement("option");
@@ -3256,7 +3302,7 @@ function initMachineSelector(selectedArea = "") {
   const machineTypeInput = document.getElementById("machineType");
   const processBadge = document.getElementById("processBadge");
 
-  if (!machineSelect) return;
+  if (!machineSelect || machineSelect.tagName !== "SELECT") return;
 
   const currentVal = machineSelect.value;
   machineSelect.innerHTML = '<option value="">-- Select Machine Code --</option>';
@@ -3331,16 +3377,21 @@ function initTechniciansDropdown() {
   const filterTechSelect = document.getElementById("filterTechnician");
   
   if (techSelect) {
-    techSelect.innerHTML = '<option value="">-- Select Responsible Person --</option>';
+    const prevVal = techSelect.value;
+    techSelect.innerHTML = '<option value="">-- Select Person --</option>';
     technicians.forEach(tech => {
       const opt = document.createElement("option");
       opt.value = tech;
       opt.textContent = tech;
       techSelect.appendChild(opt);
     });
+    if (prevVal && technicians.includes(prevVal)) {
+      techSelect.value = prevVal;
+    }
   }
 
   if (filterTechSelect) {
+    const prevFilter = filterTechSelect.value || "ALL";
     filterTechSelect.innerHTML = '<option value="ALL">All Responsible Persons</option>';
     technicians.forEach(tech => {
       const opt = document.createElement("option");
@@ -3348,6 +3399,9 @@ function initTechniciansDropdown() {
       opt.textContent = tech;
       filterTechSelect.appendChild(opt);
     });
+    if (prevFilter === "ALL" || technicians.includes(prevFilter)) {
+      filterTechSelect.value = prevFilter;
+    }
   }
 }
 
@@ -3374,12 +3428,17 @@ function populateDefaultDates() {
   const today = getLocalDateString();
   const issueDateEl = document.getElementById("issueDate");
   const closedDateEl = document.getElementById("closedDate");
+  const statusVal = document.getElementById("closureStatus")?.value || "Open";
   
   if (issueDateEl && !issueDateEl.value) {
     issueDateEl.value = today;
   }
-  if (closedDateEl && !closedDateEl.value) {
-    closedDateEl.value = today;
+  if (closedDateEl) {
+    if (statusVal === "Completed" || statusVal === "Closed") {
+      if (!closedDateEl.value) closedDateEl.value = issueDateEl?.value || today;
+    } else if (closedDateEl.disabled) {
+      closedDateEl.value = "";
+    }
   }
 }
 
@@ -3390,10 +3449,26 @@ function initNatureSelector(activeNature) {
   const hiddenInput = document.getElementById("nature");
   if (!container || !hiddenInput) return;
 
-  const current = activeNature || hiddenInput.value || masterNatures[0] || "MES";
+  const fallbackNature = (Array.isArray(masterNatures) && masterNatures.length > 0) ? masterNatures[0] : "MES";
+  let current = activeNature || hiddenInput.value || fallbackNature;
+
+  // Ensure hidden default matches an available masterNature unless explicitly set (e.g. editing legacy record)
+  const matchedMaster = Array.isArray(masterNatures)
+    ? masterNatures.find(n => n.toUpperCase() === String(current).toUpperCase())
+    : null;
+  if (matchedMaster) {
+    current = matchedMaster;
+  } else if (!activeNature) {
+    current = fallbackNature;
+  }
   hiddenInput.value = current;
 
-  container.innerHTML = masterNatures.map(nat => {
+  const renderList = Array.isArray(masterNatures) ? [...masterNatures] : [];
+  if (activeNature && !matchedMaster && !renderList.some(n => n.toUpperCase() === String(current).toUpperCase())) {
+    renderList.push(current);
+  }
+
+  container.innerHTML = renderList.map(nat => {
     const isSelected = nat.toUpperCase() === current.toUpperCase();
     let activeClasses = "";
     if (isSelected) {
@@ -3417,7 +3492,7 @@ function initNatureSelector(activeNature) {
     else if (u.includes("HARD")) icon = "fa-server";
 
     return `
-      <button type="button" onclick="setFormNature('${escapeHtml(nat)}')" class="flex-1 min-w-[75px] py-1.5 px-3 rounded-lg text-xs transition-all flex items-center justify-center gap-1.5 ${activeClasses}">
+      <button type="button" onclick="setFormNature('${escapeHtml(nat)}')" aria-pressed="${isSelected ? 'true' : 'false'}" class="flex-1 min-w-[75px] py-1.5 px-3 rounded-lg text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer ${activeClasses}">
         <i class="fa-solid ${icon} text-xs"></i> <span>${escapeHtml(nat)}</span>
       </button>
     `;
@@ -3468,12 +3543,15 @@ function initFormControls() {
   const hiddenStatus = document.getElementById("closureStatus");
   const closedDateContainer = document.getElementById("closed-date-container");
   const closedDateInput = document.getElementById("closedDate");
+  const closedTimeInput = document.getElementById("closedTime");
 
   if (btnCompleted && btnOpen) {
     btnCompleted.addEventListener("click", () => {
       hiddenStatus.value = "Completed";
       btnCompleted.className = "segmented-option active-completed";
+      btnCompleted.setAttribute("aria-pressed", "true");
       btnOpen.className = "segmented-option";
+      btnOpen.setAttribute("aria-pressed", "false");
       if (closedDateContainer) closedDateContainer.style.opacity = "1";
       if (closedDateInput) {
         closedDateInput.disabled = false;
@@ -3481,16 +3559,25 @@ function initFormControls() {
           closedDateInput.value = document.getElementById("issueDate")?.value || getLocalDateString();
         }
       }
+      if (closedTimeInput) {
+        closedTimeInput.disabled = false;
+      }
     });
 
     btnOpen.addEventListener("click", () => {
       hiddenStatus.value = "Open";
       btnOpen.className = "segmented-option active-open";
+      btnOpen.setAttribute("aria-pressed", "true");
       btnCompleted.className = "segmented-option";
+      btnCompleted.setAttribute("aria-pressed", "false");
       if (closedDateContainer) closedDateContainer.style.opacity = "0.6";
       if (closedDateInput) {
         closedDateInput.value = "";
         closedDateInput.disabled = true;
+      }
+      if (closedTimeInput) {
+        closedTimeInput.value = "";
+        closedTimeInput.disabled = true;
       }
     });
   }
@@ -3500,11 +3587,22 @@ function updateCategorySuggestions(nature) {
   const categorySelect = document.getElementById("category");
   if (!categorySelect) return;
 
+  const availableOptions = Array.from(categorySelect.options).map(o => o.value);
   const currentVal = categorySelect.value;
-  if (nature === "MES") {
+  const upperNat = String(nature || "").toUpperCase();
+
+  if (upperNat === "MES" && availableOptions.includes("MES")) {
     categorySelect.value = "MES";
-  } else if (nature === "INFRA" && (currentVal === "MES" || currentVal === "NSNL")) {
-    categorySelect.value = "Infra";
+  } else if (upperNat === "SOFTWARE") {
+    if (availableOptions.includes("Software") && (currentVal === "Infra" || !currentVal)) {
+      categorySelect.value = "Software";
+    } else if (availableOptions.includes("MES") && !currentVal) {
+      categorySelect.value = "MES";
+    }
+  } else if (upperNat === "INFRA" && (currentVal === "MES" || currentVal === "NSNL" || currentVal === "Software")) {
+    if (availableOptions.includes("Infra")) {
+      categorySelect.value = "Infra";
+    }
   }
   populateIssues(categorySelect.value);
 }
@@ -3520,7 +3618,7 @@ function setupEventListeners() {
   }
 
   if (btnClear) {
-    btnClear.addEventListener("click", resetForm);
+    btnClear.addEventListener("click", handleConfirmClearForm);
   }
 
   if (btnAddNewTech) {
@@ -3539,25 +3637,28 @@ function setupEventListeners() {
   const techFilter = document.getElementById("filterTechnician");
   const critFilter = document.getElementById("filterCritical");
 
-  // Close multi-select dropdown panels when clicking outside
-  document.addEventListener("click", (e) => {
-    const mWrap = document.getElementById("dropdownMachineFilterWrapper");
-    const aWrap = document.getElementById("dropdownAreaFilterWrapper");
-    if (mWrap && !mWrap.contains(e.target)) {
-      document.getElementById("panelMachineDropdown")?.classList.add("hidden");
-    }
-    if (aWrap && !aWrap.contains(e.target)) {
-      document.getElementById("panelAreaDropdown")?.classList.add("hidden");
-    }
-    const formMWrap = document.getElementById("formMachineDropdownWrapper");
-    const formAWrap = document.getElementById("formAreaDropdownWrapper");
-    if (formMWrap && !formMWrap.contains(e.target)) {
-      document.getElementById("panelFormMachineDropdown")?.classList.add("hidden");
-    }
-    if (formAWrap && !formAWrap.contains(e.target)) {
-      document.getElementById("panelFormAreaDropdown")?.classList.add("hidden");
-    }
-  });
+  // Close multi-select dropdown panels when clicking outside (bind once on document)
+  if (!window._dropdownOutsideClickBound) {
+    window._dropdownOutsideClickBound = true;
+    document.addEventListener("click", (e) => {
+      const mWrap = document.getElementById("dropdownMachineFilterWrapper");
+      const aWrap = document.getElementById("dropdownAreaFilterWrapper");
+      if (mWrap && !mWrap.contains(e.target)) {
+        document.getElementById("panelMachineDropdown")?.classList.add("hidden");
+      }
+      if (aWrap && !aWrap.contains(e.target)) {
+        document.getElementById("panelAreaDropdown")?.classList.add("hidden");
+      }
+      const formMWrap = document.getElementById("formMachineDropdownWrapper");
+      const formAWrap = document.getElementById("formAreaDropdownWrapper");
+      if (formMWrap && !formMWrap.contains(e.target)) {
+        document.getElementById("panelFormMachineDropdown")?.classList.add("hidden");
+      }
+      if (formAWrap && !formAWrap.contains(e.target)) {
+        document.getElementById("panelFormAreaDropdown")?.classList.add("hidden");
+      }
+    });
+  }
 
   if (critFilter) {
     critFilter.addEventListener("change", (e) => {
@@ -3672,17 +3773,23 @@ function initFormAreaDropdown() {
 
   const areas = (typeof YOKOHAMA_AREAS !== "undefined" && Array.isArray(YOKOHAMA_AREAS) && YOKOHAMA_AREAS.length > 0)
     ? YOKOHAMA_AREAS
-    : ["Mixing", "Extruder", "Building", "Curing", "Final", "Engineering", "Quality", "Warehouse / Raw Materials"];
+    : INITIAL_AREAS_BACKUP;
+
+  const selectedNormKeys = new Set(Array.from(formSelectedAreas).map(normalizeAreaKey));
 
   let html = "";
   areas.forEach(area => {
-    const isChecked = formSelectedAreas.has(area);
+    const isChecked = formSelectedAreas.has(area) || selectedNormKeys.has(normalizeAreaKey(area));
+    const machCount = (typeof YOKOHAMA_MACHINES !== "undefined" && Array.isArray(YOKOHAMA_MACHINES))
+      ? YOKOHAMA_MACHINES.filter(m => normalizeAreaKey(m.area) === normalizeAreaKey(area)).length
+      : 0;
     html += `
       <label class="form-area-checkbox-item flex items-center justify-between gap-2 px-2.5 py-2 hover:bg-slate-50 rounded-lg cursor-pointer transition-colors" data-area="${escapeHtml(area)}">
         <div class="flex items-center gap-2.5 overflow-hidden">
           <input type="checkbox" value="${escapeHtml(area)}" ${isChecked ? 'checked' : ''} onchange="onFormAreaCheckboxChange(this)" class="w-4 h-4 rounded text-[#E60012] focus:ring-red-500 border-slate-300 cursor-pointer">
           <span class="font-semibold text-slate-800 text-xs">${escapeHtml(area)}</span>
         </div>
+        <span class="text-[10px] font-mono text-slate-400 shrink-0">${machCount}</span>
       </label>
     `;
   });
@@ -3695,21 +3802,50 @@ function initFormAreaDropdown() {
 }
 window.initFormAreaDropdown = initFormAreaDropdown;
 
+function pruneSelectedMachinesForAreas(activeAreas) {
+  if (!activeAreas || activeAreas.size === 0 || formSelectedMachines.size === 0) return;
+  const areaKeys = new Set(Array.from(activeAreas).map(normalizeAreaKey));
+  let pruned = false;
+  Array.from(formSelectedMachines).forEach(code => {
+    const m = (typeof MACHINE_MAP !== "undefined") ? MACHINE_MAP[code] : null;
+    if (m && !areaKeys.has(normalizeAreaKey(m.area))) {
+      formSelectedMachines.delete(code);
+      pruned = true;
+    }
+  });
+  if (pruned) {
+    const affInput = document.getElementById("affectedMachines");
+    if (affInput) delete affInput.dataset.manualOverride;
+    syncAffectedMachinesCount();
+    if (formSelectedMachines.size === 1) {
+      applySingleMachineMetadata(Array.from(formSelectedMachines)[0]);
+    } else if (formSelectedMachines.size === 0) {
+      clearMachineMetadata();
+    }
+  }
+}
+window.pruneSelectedMachinesForAreas = pruneSelectedMachinesForAreas;
+
 function initFormMachineDropdown(activeAreas = null) {
   const container = document.getElementById("listFormMachineCheckboxes");
   if (!container) return;
 
-  const targetAreas = (activeAreas && activeAreas.size > 0) ? activeAreas : null;
+  const effectiveAreas = activeAreas !== null
+    ? activeAreas
+    : (formSelectedAreas && formSelectedAreas.size > 0 ? formSelectedAreas : null);
+  const targetAreas = (effectiveAreas && effectiveAreas.size > 0) ? effectiveAreas : null;
+  const targetAreaKeys = targetAreas ? new Set(Array.from(targetAreas).map(normalizeAreaKey)) : null;
 
   let machines = (typeof YOKOHAMA_MACHINES !== "undefined" && Array.isArray(YOKOHAMA_MACHINES))
     ? YOKOHAMA_MACHINES
     : [];
 
-  if (targetAreas) {
-    machines = machines.filter(m => targetAreas.has(m.area));
+  if (targetAreaKeys) {
+    machines = machines.filter(m => targetAreaKeys.has(normalizeAreaKey(m.area)));
   }
 
   machines = [...machines].sort((a, b) => a.code.localeCompare(b.code));
+  window._formAvailableMachinesCount = machines.length;
 
   let html = "";
   machines.forEach(m => {
@@ -3810,6 +3946,7 @@ window.selectAllFormAreas = function(selectAll) {
     }
   });
 
+  pruneSelectedMachinesForAreas(formSelectedAreas);
   updateFormAreaButtonLabel();
   initFormMachineDropdown(formSelectedAreas.size > 0 ? formSelectedAreas : null);
   syncFormHiddenInputs();
@@ -3841,6 +3978,9 @@ window.selectAllFormMachines = function(selectAll) {
     }
   });
 
+  const affInput = document.getElementById("affectedMachines");
+  if (affInput) delete affInput.dataset.manualOverride;
+
   updateFormMachineButtonLabel();
   syncAffectedMachinesCount();
 
@@ -3861,6 +4001,7 @@ window.onFormAreaCheckboxChange = function(inputEl) {
     formSelectedAreas.delete(inputEl.value);
   }
 
+  pruneSelectedMachinesForAreas(formSelectedAreas);
   updateFormAreaButtonLabel();
   initFormMachineDropdown(formSelectedAreas.size > 0 ? formSelectedAreas : null);
   syncFormHiddenInputs();
@@ -3872,6 +4013,9 @@ window.onFormMachineCheckboxChange = function(inputEl) {
   } else {
     formSelectedMachines.delete(inputEl.value);
   }
+
+  const affInput = document.getElementById("affectedMachines");
+  if (affInput) delete affInput.dataset.manualOverride;
 
   updateFormMachineButtonLabel();
   syncAffectedMachinesCount();
@@ -3890,12 +4034,16 @@ function applySingleMachineMetadata(code) {
   if (!code || typeof MACHINE_MAP === "undefined" || !MACHINE_MAP[code]) return;
   const m = MACHINE_MAP[code];
 
-  if (m.area && !formSelectedAreas.has(m.area)) {
-    formSelectedAreas.clear();
-    formSelectedAreas.add(m.area);
-    const areaCbs = document.querySelectorAll("#listFormAreaCheckboxes input[type='checkbox']");
-    areaCbs.forEach(cb => { cb.checked = (cb.value === m.area); });
-    updateFormAreaButtonLabel();
+  if (m.area) {
+    const canonicalArea = resolveCanonicalArea(m.area);
+    const hasMatch = Array.from(formSelectedAreas).some(a => normalizeAreaKey(a) === normalizeAreaKey(canonicalArea));
+    if (!hasMatch) {
+      formSelectedAreas.clear();
+      formSelectedAreas.add(canonicalArea);
+      const areaCbs = document.querySelectorAll("#listFormAreaCheckboxes input[type='checkbox']");
+      areaCbs.forEach(cb => { cb.checked = (normalizeAreaKey(cb.value) === normalizeAreaKey(canonicalArea)); });
+      updateFormAreaButtonLabel();
+    }
   }
 
   const machineTypeInput = document.getElementById("machineType");
@@ -3967,13 +4115,14 @@ function updateFormMachineButtonLabel() {
   const lbl = document.getElementById("labelFormMachine");
   const badge = document.getElementById("badgeFormMachineCount");
   const pBadge = document.getElementById("badgeFormMachinePanelCount");
-  const totalMachines = (typeof YOKOHAMA_MACHINES !== "undefined" && Array.isArray(YOKOHAMA_MACHINES)) ? YOKOHAMA_MACHINES.length : 437;
+  const totalMachines = (typeof YOKOHAMA_MACHINES !== "undefined" && Array.isArray(YOKOHAMA_MACHINES)) ? YOKOHAMA_MACHINES.length : 0;
+  const availableMachines = (typeof window._formAvailableMachinesCount === "number") ? window._formAvailableMachinesCount : totalMachines;
 
   const count = formSelectedMachines.size;
-  if (pBadge) pBadge.textContent = `${count}/${totalMachines} Selected`;
+  if (pBadge) pBadge.textContent = `${count}/${availableMachines} Selected`;
 
   const affInput = document.getElementById("affectedMachines");
-  if (affInput && count > 0) {
+  if (affInput && !affInput.dataset.manualOverride && count > 0) {
     affInput.value = count;
   }
   calculateTotalDowntime();
@@ -3993,7 +4142,7 @@ function updateFormMachineButtonLabel() {
       badge.textContent = "1";
       badge.classList.remove("hidden");
     }
-  } else if (count === totalMachines) {
+  } else if (totalMachines > 0 && count === totalMachines) {
     lbl.textContent = `All Machines Selected (${totalMachines})`;
     lbl.className = "text-slate-900 font-sans font-bold";
     if (badge) {
@@ -4022,9 +4171,37 @@ function calculateTotalDowntime() {
   if (!dtInput || !totInput) return;
   const dt = parseInt(dtInput.value, 10) || 0;
   const aff = affInput ? (parseInt(affInput.value, 10) || 1) : 1;
-  totInput.value = dt * aff;
+  totInput.value = dt > 0 ? dt * Math.max(1, aff) : 0;
 }
 window.calculateTotalDowntime = calculateTotalDowntime;
+
+function generateNextIncidentId(records, issueDate) {
+  const year = (issueDate && /^\d{4}/.test(String(issueDate)))
+    ? String(issueDate).substring(0, 4)
+    : String(new Date().getFullYear());
+  const prefix = `YOKO-DT-${year}-`;
+  const existingIds = new Set();
+  let maxSeq = 0;
+
+  (Array.isArray(records) ? records : []).forEach(r => {
+    if (!r || !r.id) return;
+    const idStr = String(r.id);
+    existingIds.add(idStr);
+    if (idStr.startsWith(prefix)) {
+      const numPart = parseInt(idStr.slice(prefix.length), 10);
+      if (!isNaN(numPart) && numPart > maxSeq) maxSeq = numPart;
+    }
+  });
+
+  let nextSeq = maxSeq + 1;
+  let candidate = `${prefix}${String(nextSeq).padStart(3, "0")}`;
+  while (existingIds.has(candidate)) {
+    nextSeq++;
+    candidate = `${prefix}${String(nextSeq).padStart(3, "0")}`;
+  }
+  return candidate;
+}
+window.generateNextIncidentId = generateNextIncidentId;
 
 function syncFormHiddenInputs() {
   const areaInput = document.getElementById("area");
@@ -4056,14 +4233,17 @@ function handleFormSubmit(e) {
   const machineType = document.getElementById("machineType") ? document.getElementById("machineType").value : "";
   const downtimeMinutes = parseInt(document.getElementById("downtimeMinutes")?.value, 10);
   const affectedInput = document.getElementById("affectedMachines")?.value;
-  const affectedMachines = parseInt(affectedInput, 10) || 1;
-  const totalDowntimeMinutes = parseInt(document.getElementById("totalDowntimeMinutes")?.value, 10) || (downtimeMinutes * affectedMachines);
+  const affectedMachines = parseInt(affectedInput, 10);
+  const totalDowntimeMinutes = (!isNaN(downtimeMinutes) && !isNaN(affectedMachines)) ? (downtimeMinutes * affectedMachines) : 0;
   const category = (document.getElementById("category")?.value || "").trim();
   const issueDetails = (document.getElementById("issueDetails")?.value || "").trim();
   const actionPlan = (document.getElementById("actionPlan")?.value || "").trim();
 
   const responsibility = (document.getElementById("responsibility")?.value || "").trim();
   const closedDate = (document.getElementById("closedDate")?.value || "").trim();
+  const issueTime = (document.getElementById("issueTime")?.value || "").trim();
+  const closedTimeEl = document.getElementById("closedTime");
+  const closedTime = (closedTimeEl && !closedTimeEl.disabled ? (closedTimeEl.value || "") : "").trim();
   const solvedBy = (document.getElementById("solvedBy")?.value || "").trim();
   const status = (document.getElementById("closureStatus")?.value || "Open").trim();
   const remarks = (document.getElementById("remarks")?.value || "").trim();
@@ -4074,12 +4254,18 @@ function handleFormSubmit(e) {
     document.getElementById("issueDate")?.focus();
     return;
   }
+  if (!nature) {
+    showToast("Please select a Nature of Issue.", "warning");
+    return;
+  }
   if (!area && formSelectedAreas.size === 0) {
     showToast("Please select at least one Area / Plant.", "warning");
+    document.getElementById("btnToggleFormAreaDropdown")?.focus();
     return;
   }
   if (!machineNo && formSelectedMachines.size === 0) {
     showToast("Please select at least one Machine Code.", "warning");
+    document.getElementById("btnToggleFormMachineDropdown")?.focus();
     return;
   }
   if (isNaN(downtimeMinutes) || downtimeMinutes <= 0) {
@@ -4092,9 +4278,19 @@ function handleFormSubmit(e) {
     document.getElementById("affectedMachines")?.focus();
     return;
   }
+  if (!category) {
+    showToast("Please select a Failure Category.", "warning");
+    document.getElementById("category")?.focus();
+    return;
+  }
   if (!issueDetails) {
     showToast("Please select or enter the Issue Details.", "warning");
     document.getElementById("issueDetails")?.focus();
+    return;
+  }
+  if (!responsibility) {
+    showToast("Please select a Responsibility group.", "warning");
+    document.getElementById("responsibility")?.focus();
     return;
   }
   if (!solvedBy) {
@@ -4103,9 +4299,10 @@ function handleFormSubmit(e) {
     return;
   }
 
-  // 2. Status & Closed Date Validations
+  // 2. Status & Closed Date/Time Validations
   const isClosed = status === "Completed" || status === "Closed";
   let finalClosedDate = "";
+  let finalClosedTime = "";
 
   if (isClosed) {
     if (!closedDate) {
@@ -4123,13 +4320,20 @@ function handleFormSubmit(e) {
       document.getElementById("closedDate")?.focus();
       return;
     }
+    if (closedDate === issueDate && issueTime && closedTime && closedTime < issueTime) {
+      showToast(`Closed End Time (${closedTime}) cannot be earlier than Issue Start Time (${issueTime}) on the same date.`, "error");
+      document.getElementById("closedTime")?.focus();
+      return;
+    }
     finalClosedDate = closedDate;
+    finalClosedTime = closedTime;
   } else {
     finalClosedDate = "";
+    finalClosedTime = "";
   }
 
-  const totalMachinesCount = (typeof YOKOHAMA_MACHINES !== "undefined" && Array.isArray(YOKOHAMA_MACHINES)) ? YOKOHAMA_MACHINES.length : 437;
-  const totalAreasCount = (typeof YOKOHAMA_AREAS !== "undefined" && Array.isArray(YOKOHAMA_AREAS)) ? YOKOHAMA_AREAS.length : 8;
+  const totalMachinesCount = (typeof YOKOHAMA_MACHINES !== "undefined" && Array.isArray(YOKOHAMA_MACHINES)) ? YOKOHAMA_MACHINES.length : 0;
+  const totalAreasCount = (typeof YOKOHAMA_AREAS !== "undefined" && Array.isArray(YOKOHAMA_AREAS)) ? YOKOHAMA_AREAS.length : 0;
 
   const machinesList = formSelectedMachines.size > 0
     ? Array.from(formSelectedMachines)
@@ -4139,15 +4343,19 @@ function handleFormSubmit(e) {
     ? Array.from(formSelectedAreas)
     : (area ? area.split(",").map(s => s.trim()).filter(Boolean) : []);
 
-  const isAllMachines = (machinesList.length >= totalMachinesCount) || (document.getElementById("labelFormMachine")?.textContent?.includes("All Machines"));
-  const isAllAreas = (areasList.length >= totalAreasCount) || (document.getElementById("labelFormArea")?.textContent?.includes("All Areas"));
+  const isAllMachines = (totalMachinesCount > 0 && machinesList.length >= totalMachinesCount) ||
+    (machinesList.length === 1 && machinesList[0].toUpperCase() === "ALL") ||
+    (document.getElementById("labelFormMachine")?.textContent?.includes("All Machines"));
+  const isAllAreas = (totalAreasCount > 0 && areasList.length >= totalAreasCount) ||
+    (areasList.length === 1 && areasList[0].toUpperCase() === "ALL") ||
+    (document.getElementById("labelFormArea")?.textContent?.includes("All Areas"));
 
   // Build single line representation for Machine, Area, Process, and Machine Type
   let finalMachineNo = "ALL";
   let finalMachineType = "ALL MACHINES";
   let finalProcess = "ALL";
   let finalArea = "ALL";
-  let finalCrit = (isCritical === "Yes") ? "Yes" : "No";
+  const finalCrit = (isCritical === "Yes") ? "Yes" : "No";
 
   if (isAllMachines) {
     finalMachineNo = "ALL";
@@ -4159,8 +4367,7 @@ function handleFormSubmit(e) {
     const mObj = (typeof MACHINE_MAP !== "undefined") ? MACHINE_MAP[finalMachineNo] : null;
     finalMachineType = mObj ? mObj.name : (machineType || finalMachineNo);
     finalProcess = mObj ? mObj.process : (document.getElementById("processBadge")?.textContent || "General");
-    finalArea = (mObj && mObj.area) ? mObj.area : (areasList.length > 0 ? areasList[0] : (area || "Plant 1"));
-    if (mObj && (mObj.critical === "Yes" || mObj.isCritical === "Yes")) finalCrit = "Yes";
+    finalArea = (mObj && mObj.area) ? resolveCanonicalArea(mObj.area) : (areasList.length > 0 ? areasList[0] : (area || "Plant 1"));
   } else if (machinesList.length > 1) {
     finalMachineNo = machinesList.join(", ");
     finalMachineType = `Multiple Machines (${machinesList.length} Units)`;
@@ -4171,17 +4378,16 @@ function handleFormSubmit(e) {
       const mObj = (typeof MACHINE_MAP !== "undefined") ? MACHINE_MAP[mCode] : null;
       if (mObj) {
         if (mObj.process) procsSet.add(mObj.process);
-        if (mObj.area) machAreasSet.add(mObj.area);
-        if (mObj.critical === "Yes" || mObj.isCritical === "Yes") finalCrit = "Yes";
+        if (mObj.area) machAreasSet.add(resolveCanonicalArea(mObj.area));
       }
     });
 
-    if (isAllAreas || machAreasSet.size >= totalAreasCount) {
+    if (isAllAreas || (totalAreasCount > 0 && machAreasSet.size >= totalAreasCount)) {
       finalArea = "ALL";
-    } else if (areasList.length > 0) {
-      finalArea = areasList.join(", ");
     } else if (machAreasSet.size > 0) {
       finalArea = Array.from(machAreasSet).join(", ");
+    } else if (areasList.length > 0) {
+      finalArea = areasList.join(", ");
     } else {
       finalArea = area || "ALL";
     }
@@ -4200,11 +4406,6 @@ function handleFormSubmit(e) {
     finalArea = isAllAreas ? "ALL" : (areasList.length > 0 ? areasList.join(", ") : "ALL");
   }
 
-  if (isAllAreas) {
-    finalArea = "ALL";
-    finalProcess = "ALL";
-  }
-
   // 3. Duplicate Submission Detection (Step 13)
   if (!editingRecordId) {
     const isDuplicate = downtimeRecords.some(r =>
@@ -4221,19 +4422,18 @@ function handleFormSubmit(e) {
 
   window.isDowntimeSubmitting = true;
   const submitBtn = document.getElementById("btn-save-record");
-  const originalBtnHTML = submitBtn ? submitBtn.innerHTML : "";
   if (submitBtn) {
     submitBtn.disabled = true;
     submitBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1.5"></i> Saving...`;
   }
 
+  let savedSuccessfully = false;
   try {
     const currentUser = (typeof getCurrentUser === "function") ? getCurrentUser() : null;
     const currentActor = currentUser ? (currentUser.displayName || currentUser.username) : "Plant Staff";
     const currentUsername = currentUser ? currentUser.username : "staff";
-    const issueTime = (document.getElementById("issueTime")?.value || "").trim();
-    const closedTime = (document.getElementById("closedTime")?.value || "").trim();
-    const shift = (document.getElementById("shift")?.value || document.getElementById("current-shift-badge")?.textContent || "").trim();
+    const shiftRaw = (document.getElementById("shift")?.value || document.getElementById("current-shift-badge")?.textContent || "").replace(/\s+/g, " ").trim();
+    const shift = shiftRaw || "Shift A (07:00 - 15:00)";
 
     if (editingRecordId) {
       const index = downtimeRecords.findIndex(r => r.id === editingRecordId);
@@ -4243,7 +4443,7 @@ function handleFormSubmit(e) {
           issueDate,
           date: issueDate,
           issueTime,
-          closedTime,
+          closedTime: finalClosedTime,
           shift,
           nature,
           area: finalArea,
@@ -4272,23 +4472,26 @@ function handleFormSubmit(e) {
         editingRecordId = null;
 
         if (typeof window.updateCloudIncident === "function") {
-          window.updateCloudIncident(updatedRec).catch(() => {
-            if (typeof window.queueMutation === "function") window.queueMutation('UPDATE_INCIDENT', updatedRec);
-          });
+          window.updateCloudIncident(updatedRec)
+            .then(ok => { if (!ok && typeof window.queueMutation === "function") window.queueMutation('UPDATE_INCIDENT', updatedRec); })
+            .catch(() => {
+              if (typeof window.queueMutation === "function") window.queueMutation('UPDATE_INCIDENT', updatedRec);
+            });
+        }
+        if (typeof window.isFirebaseActive === "function" && window.isFirebaseActive() && typeof window.upsertFirebaseIncident === "function") {
+          window.upsertFirebaseIncident(updatedRec).catch(e => console.warn("[Firebase] Update notice:", e));
         }
       }
     } else {
       // SINGLE LINE OUTPUT FOR THE ENTIRE BREAKDOWN (SEC-05: Audit Attributed)
-      const year = new Date().getFullYear();
-      const recordNum = String(downtimeRecords.length + 1).padStart(3, "0");
-      const newId = `YOKO-DT-${year}-${recordNum}`;
+      const newId = generateNextIncidentId(downtimeRecords, issueDate);
 
       const newRecord = {
         id: newId,
         issueDate,
         date: issueDate,
         issueTime,
-        closedTime,
+        closedTime: finalClosedTime,
         shift,
         nature,
         area: finalArea,
@@ -4319,14 +4522,20 @@ function handleFormSubmit(e) {
       showToast(`Downtime entry ${newId} saved as a single line output (${finalMachineNo} • ${finalArea} • ${finalProcess})!`, "success");
 
       if (typeof window.insertCloudIncident === "function") {
-        window.insertCloudIncident(newRecord).catch(() => {
-          if (typeof window.queueMutation === "function") window.queueMutation('INSERT_INCIDENT', newRecord);
-        });
+        window.insertCloudIncident(newRecord)
+          .then(ok => { if (!ok && typeof window.queueMutation === "function") window.queueMutation('INSERT_INCIDENT', newRecord); })
+          .catch(() => {
+            if (typeof window.queueMutation === "function") window.queueMutation('INSERT_INCIDENT', newRecord);
+          });
+      }
+      if (typeof window.isFirebaseActive === "function" && window.isFirebaseActive() && typeof window.upsertFirebaseIncident === "function") {
+        window.upsertFirebaseIncident(newRecord).catch(e => console.warn("[Firebase] Insert notice:", e));
       }
     }
 
-    saveToStorage();
+    saveToStorage(true);
     window.downtimeRecords = downtimeRecords;
+    savedSuccessfully = true;
     resetForm();
 
     // Refresh multi-select filter lists on table as well
@@ -4345,14 +4554,17 @@ function handleFormSubmit(e) {
     window.isDowntimeSubmitting = false;
     if (submitBtn) {
       submitBtn.disabled = false;
-      submitBtn.innerHTML = `<i class="fa-solid fa-floppy-disk mr-1.5"></i> Save Entry`;
+      submitBtn.innerHTML = (!savedSuccessfully && editingRecordId)
+        ? `<i class="fa-solid fa-arrows-rotate mr-1.5"></i> Update Entry (${editingRecordId})`
+        : `<i class="fa-solid fa-floppy-disk mr-1.5"></i> Save Entry`;
     }
   }
 }
 window.handleFormSubmit = handleFormSubmit;
 
 function resetForm() {
-  document.getElementById("downtimeForm").reset();
+  const formEl = document.getElementById("downtimeForm");
+  if (formEl) formEl.reset();
   editingRecordId = null;
   
   setFormNature(masterNatures.includes("MES") ? "MES" : (masterNatures[0] || "MES"));
@@ -4360,12 +4572,15 @@ function resetForm() {
   const btnCompleted = document.getElementById("btn-status-completed");
   const btnOpen = document.getElementById("btn-status-open");
   const closedDateInput = document.getElementById("closedDate");
+  const closedTimeInput = document.getElementById("closedTime");
   const closedDateContainer = document.getElementById("closed-date-container");
 
   if (btnCompleted && btnOpen) {
     document.getElementById("closureStatus").value = "Open";
     btnOpen.className = "segmented-option active-open";
+    btnOpen.setAttribute("aria-pressed", "true");
     btnCompleted.className = "segmented-option";
+    btnCompleted.setAttribute("aria-pressed", "false");
     if (closedDateContainer) closedDateContainer.style.opacity = "0.6";
   }
 
@@ -4373,6 +4588,14 @@ function resetForm() {
     closedDateInput.value = "";
     closedDateInput.disabled = true;
   }
+  if (closedTimeInput) {
+    closedTimeInput.value = "";
+    closedTimeInput.disabled = true;
+  }
+  const issueTimeInput = document.getElementById("issueTime");
+  if (issueTimeInput) issueTimeInput.value = "";
+  const shiftInput = document.getElementById("shift");
+  if (shiftInput) shiftInput.value = "";
 
   const saveBtn = document.getElementById("btn-save-record");
   if (saveBtn) {
@@ -4380,13 +4603,25 @@ function resetForm() {
   }
 
   if (document.getElementById("machineType")) document.getElementById("machineType").value = "";
+  clearMachineMetadata();
   initMachineSelector();
-  setCriticalMachine("No");
+
+  const searchArea = document.getElementById("searchFormArea");
+  if (searchArea) searchArea.value = "";
+  const searchMach = document.getElementById("searchFormMachine");
+  if (searchMach) searchMach.value = "";
 
   formSelectedAreas.clear();
   formSelectedMachines.clear();
   window.formSelectedAreas = formSelectedAreas;
   window.formSelectedMachines = formSelectedMachines;
+
+  const affInput = document.getElementById("affectedMachines");
+  if (affInput) {
+    delete affInput.dataset.manualOverride;
+    affInput.value = 1;
+  }
+
   initFormAreaDropdown();
   initFormMachineDropdown();
   updateFormAreaButtonLabel();
@@ -4395,11 +4630,12 @@ function resetForm() {
   populateDefaultDates();
 
   const catEl = document.getElementById("category");
-  if (catEl) catEl.value = "MES";
-  const affInput = document.getElementById("affectedMachines");
-  if (affInput) affInput.value = 1;
+  if (catEl && catEl.options.length > 0) {
+    const availableCats = Array.from(catEl.options).map(o => o.value);
+    catEl.value = availableCats.includes("MES") ? "MES" : availableCats[0];
+  }
   const totInput = document.getElementById("totalDowntimeMinutes");
-  if (totInput) totInput.value = "";
+  if (totInput) totInput.value = "0";
 
   const issueInput = document.getElementById("issueDetails");
   if (issueInput) issueInput.value = "";
@@ -4408,8 +4644,36 @@ function resetForm() {
 }
 window.resetForm = resetForm;
 
+window.handleConfirmClearForm = function() {
+  const hasInput = !!(
+    editingRecordId ||
+    formSelectedAreas.size > 0 ||
+    formSelectedMachines.size > 0 ||
+    (document.getElementById("downtimeMinutes")?.value || "").trim() ||
+    (document.getElementById("issueDetails")?.value || "").trim() ||
+    (document.getElementById("actionPlan")?.value || "").trim() ||
+    (document.getElementById("remarks")?.value || "").trim()
+  );
+
+  if (hasInput) {
+    const promptMsg = editingRecordId
+      ? `Cancel editing record ${editingRecordId} and clear the form?`
+      : "Clear all entered fields in the Downtime Entry form?";
+    if (!confirm(promptMsg)) return;
+  }
+
+  resetForm();
+  showToast("Downtime Entry form cleared.", "info");
+};
+
 
 window.promptEditSelectedTechnician = function() {
+  const user = (typeof getCurrentUser === "function") ? getCurrentUser() : null;
+  if (!user || user.role === "OPERATOR") {
+    showToast("Access Denied: Only Supervisors and Administrators can edit Responsible Persons.", "error");
+    return;
+  }
+
   const techSelect = document.getElementById("solvedBy");
   const currentTech = techSelect ? techSelect.value : "";
 
@@ -4441,14 +4705,17 @@ window.promptEditSelectedTechnician = function() {
   // Sync historical records
   let updatedCount = 0;
   downtimeRecords.forEach(r => {
-    if (r.solvedBy && r.solvedBy.toLowerCase() === currentTech.toLowerCase()) {
+    if ((r.solvedBy && r.solvedBy.toLowerCase() === currentTech.toLowerCase()) ||
+        (r.responsiblePerson && r.responsiblePerson.toLowerCase() === currentTech.toLowerCase())) {
       r.solvedBy = trimmed;
+      r.responsiblePerson = trimmed;
       updatedCount++;
     }
   });
   if (updatedCount > 0) saveToStorage();
 
   saveTechsToStorage();
+  saveMasterDataToStorage();
   initTechniciansDropdown();
   if (techSelect) techSelect.value = trimmed;
   if (typeof renderMasterPersonnelGrid === "function") renderMasterPersonnelGrid();
@@ -4458,19 +4725,29 @@ window.promptEditSelectedTechnician = function() {
 };
 
 function promptAddNewTechnician() {
+  const user = (typeof getCurrentUser === "function") ? getCurrentUser() : null;
+  if (!user || user.role === "OPERATOR") {
+    showToast("Access Denied: Only Supervisors and Administrators can add Responsible Persons.", "error");
+    return;
+  }
+
   const name = prompt("Enter new Responsible Person name:");
   if (name && name.trim()) {
     const trimmed = name.trim();
-    if (!technicians.includes(trimmed)) {
+    const existing = technicians.find(t => t.toLowerCase() === trimmed.toLowerCase());
+    if (!existing) {
       technicians.push(trimmed);
       saveTechsToStorage();
+      saveMasterDataToStorage();
       initTechniciansDropdown();
-      document.getElementById("solvedBy").value = trimmed;
+      const sel = document.getElementById("solvedBy");
+      if (sel) sel.value = trimmed;
       if (typeof renderMasterPersonnelGrid === "function") renderMasterPersonnelGrid();
       showToast(`Responsible Person "${trimmed}" added to directory!`, "success");
     } else {
-      document.getElementById("solvedBy").value = trimmed;
-      showToast(`Responsible Person "${trimmed}" already in directory.`, "info");
+      const sel = document.getElementById("solvedBy");
+      if (sel) sel.value = existing;
+      showToast(`Responsible Person "${existing}" already in directory.`, "info");
     }
   }
 }
@@ -5211,7 +5488,7 @@ function renderRecordsTable() {
           <p class="text-xs text-slate-400 mt-1 max-w-md mx-auto">${isTotallyEmpty ? 'No downtime incidents recorded yet. New incidents logged via the "Log Incident" tab will appear here.' : 'Try adjusting your date, area, machine, or category filters.'}</p>
           ${isTotallyEmpty ? `
             <div class="mt-4 flex items-center justify-center gap-3">
-              <button type="button" onclick="switchMainTab('entry')" class="btn-yoko-red px-4 py-2 text-xs font-bold inline-flex items-center gap-1.5 shadow-xs cursor-pointer">
+              <button type="button" onclick="switchTab('entry')" class="btn-yoko-red px-4 py-2 text-xs font-bold inline-flex items-center gap-1.5 shadow-xs cursor-pointer">
                 <i class="fa-solid fa-plus"></i>
                 <span>Log New Incident</span>
               </button>
@@ -5440,45 +5717,108 @@ window.loadRecordForEdit = function(id) {
   
   switchTab('entry');
 
-  document.getElementById("issueDate").value = rec.issueDate;
+  document.getElementById("issueDate").value = rec.issueDate || rec.date || "";
+  const issueTimeEl = document.getElementById("issueTime");
+  if (issueTimeEl) issueTimeEl.value = rec.issueTime || "";
+  const shiftEl = document.getElementById("shift");
+  if (shiftEl) shiftEl.value = rec.shift || "";
   
   setFormNature(rec.nature || (masterNatures.includes("MES") ? "MES" : (masterNatures[0] || "MES")));
 
-  document.getElementById("area").value = rec.area;
-  initMachineSelector(rec.area);
-  document.getElementById("machineNo").value = rec.machineNo;
-  setCriticalMachine(rec.isCritical || "No");
+  // Parse Areas (handles single, comma-separated multi-area, and "ALL")
+  const rawAreaStr = String(rec.area || "").trim();
+  if (rawAreaStr.toUpperCase() === "ALL") {
+    formSelectedAreas = new Set(YOKOHAMA_AREAS);
+  } else {
+    const parsedAreas = rawAreaStr.split(",").map(s => resolveCanonicalArea(s)).filter(Boolean);
+    formSelectedAreas = new Set(parsedAreas);
+  }
 
-  formSelectedAreas = new Set([rec.area]);
-  formSelectedMachines = new Set([rec.machineNo]);
+  // Parse Machines (handles single, comma-separated multi-machine, and "ALL")
+  const rawMachStr = String(rec.machineNo || "").trim();
+  if (rawMachStr.toUpperCase() === "ALL") {
+    const areaKeys = new Set(Array.from(formSelectedAreas).map(normalizeAreaKey));
+    const matchingMachines = (formSelectedAreas.size > 0 && rawAreaStr.toUpperCase() !== "ALL")
+      ? YOKOHAMA_MACHINES.filter(m => areaKeys.has(normalizeAreaKey(m.area)))
+      : YOKOHAMA_MACHINES;
+    formSelectedMachines = new Set(matchingMachines.map(m => m.code));
+  } else {
+    const parsedMachines = rawMachStr.split(",").map(s => s.trim()).filter(Boolean);
+    formSelectedMachines = new Set(parsedMachines);
+  }
+
   window.formSelectedAreas = formSelectedAreas;
   window.formSelectedMachines = formSelectedMachines;
+
+  const affEl = document.getElementById("affectedMachines");
+  if (affEl) {
+    affEl.dataset.manualOverride = "true";
+    affEl.value = rec.affectedMachines || Math.max(1, formSelectedMachines.size);
+  }
+
   initFormAreaDropdown();
-  initFormMachineDropdown(formSelectedAreas);
+  initFormMachineDropdown(formSelectedAreas.size > 0 ? formSelectedAreas : null);
   updateFormAreaButtonLabel();
   updateFormMachineButtonLabel();
   syncFormHiddenInputs();
-  applySingleMachineMetadata(rec.machineNo);
+
+  if (formSelectedMachines.size === 1) {
+    applySingleMachineMetadata(Array.from(formSelectedMachines)[0]);
+  } else {
+    const procBadge = document.getElementById("processBadge");
+    if (procBadge) {
+      if (rec.process) {
+        procBadge.textContent = rec.process;
+        procBadge.classList.remove("hidden");
+      } else {
+        procBadge.classList.add("hidden");
+      }
+    }
+  }
+  // Always restore the record's saved criticality AFTER applySingleMachineMetadata
+  setCriticalMachine(rec.isCritical || "No");
+
   if (document.getElementById("machineType")) document.getElementById("machineType").value = rec.machineType || "";
   document.getElementById("downtimeMinutes").value = rec.downtimeMinutes || 0;
-  if (document.getElementById("affectedMachines")) {
-    document.getElementById("affectedMachines").value = rec.affectedMachines || 1;
+  if (affEl) {
+    affEl.value = rec.affectedMachines || 1;
   }
   if (document.getElementById("totalDowntimeMinutes")) {
     document.getElementById("totalDowntimeMinutes").value = rec.totalDowntimeMinutes || ((Number(rec.downtimeMinutes) || 0) * (Number(rec.affectedMachines) || 1));
   }
-  document.getElementById("category").value = rec.category;
+
+  // Helper to ensure legacy/imported dropdown values aren't blanked out during edit
+  function setSelectValueSafe(elId, val) {
+    const sel = document.getElementById(elId);
+    if (!sel || !val) return;
+    const exists = Array.from(sel.options).some(o => o.value === val);
+    if (!exists) {
+      const opt = document.createElement("option");
+      opt.value = val;
+      opt.textContent = val;
+      sel.appendChild(opt);
+    }
+    sel.value = val;
+  }
+
+  setSelectValueSafe("category", rec.category);
   document.getElementById("issueDetails").value = rec.issueDetails || "";
   document.getElementById("actionPlan").value = rec.actionPlan || "";
-  document.getElementById("responsibility").value = rec.responsibility;
-  document.getElementById("closedDate").value = rec.closedDate || "";
-  document.getElementById("solvedBy").value = rec.solvedBy;
+  setSelectValueSafe("responsibility", rec.responsibility);
+  setSelectValueSafe("solvedBy", rec.solvedBy || rec.responsiblePerson);
   document.getElementById("remarks").value = rec.remarks || "";
 
-  if (rec.status === "Open") {
+  const closedDateEl = document.getElementById("closedDate");
+  const closedTimeEl = document.getElementById("closedTime");
+  if (closedDateEl) closedDateEl.value = rec.closedDate || "";
+  if (closedTimeEl) closedTimeEl.value = rec.closedTime || "";
+
+  if (rec.status === "Open" || rec.status === "In Progress") {
     document.getElementById("btn-status-open").click();
   } else {
     document.getElementById("btn-status-completed").click();
+    if (closedDateEl && rec.closedDate) closedDateEl.value = rec.closedDate;
+    if (closedTimeEl && rec.closedTime) closedTimeEl.value = rec.closedTime;
   }
 
   const saveBtn = document.getElementById("btn-save-record");

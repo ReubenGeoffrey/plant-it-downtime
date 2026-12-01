@@ -716,14 +716,14 @@
   {
     "code": "BND_022",
     "name": "Band Building",
-    "area": "Plant-4",
+    "area": "Plant 4",
     "process": "Band Building",
     "critical": "No"
   },
   {
     "code": "BND_023",
     "name": "Band Building",
-    "area": "Plant-4",
+    "area": "Plant 4",
     "process": "Band Building",
     "critical": "No"
   },

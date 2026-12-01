@@ -275,6 +275,8 @@ body {
   font-size: 0.875rem;
   font-weight: 700;
   border-radius: 8px;
+  border: none;
+  background: transparent;
   cursor: pointer;
   transition: all 0.2s ease;
   color: #64748B;
@@ -282,6 +284,11 @@ body {
   align-items: center;
   justify-content: center;
   gap: 6px;
+}
+
+.segmented-option:focus-visible {
+  outline: 2px solid #E60012;
+  outline-offset: 2px;
 }
 
 .segmented-option.active-infra {
@@ -426,6 +433,61 @@ body {
 .modal-backdrop {
   background-color: rgba(15, 17, 21, 0.75);
   backdrop-filter: blur(6px);
+}
+
+/* Dark & Control-Room Theme Overrides for Entry Form & Standard Cards */
+[data-theme="dark"] body,
+[data-theme="control-room"] body {
+  background-color: var(--bg-app);
+  color: var(--text-primary);
+}
+
+[data-theme="dark"] #form-card,
+[data-theme="control-room"] #form-card,
+[data-theme="dark"] .card-modern,
+[data-theme="control-room"] .card-modern {
+  background-color: var(--bg-card) !important;
+  border-color: var(--border-card) !important;
+  color: var(--text-primary) !important;
+}
+
+[data-theme="dark"] #form-card h2,
+[data-theme="control-room"] #form-card h2,
+[data-theme="dark"] #form-card .text-slate-900,
+[data-theme="control-room"] #form-card .text-slate-900 {
+  color: var(--text-primary) !important;
+}
+
+[data-theme="dark"] .form-label-modern,
+[data-theme="control-room"] .form-label-modern {
+  color: var(--text-secondary) !important;
+}
+
+[data-theme="dark"] .form-input-modern,
+[data-theme="control-room"] .form-input-modern {
+  background-color: var(--bg-input) !important;
+  border-color: var(--border-card) !important;
+  color: var(--text-primary) !important;
+}
+
+[data-theme="dark"] .form-input-modern:disabled,
+[data-theme="control-room"] .form-input-modern:disabled {
+  background-color: var(--bg-card-subtle) !important;
+  color: var(--text-muted) !important;
+}
+
+[data-theme="dark"] #panelFormAreaDropdown,
+[data-theme="control-room"] #panelFormAreaDropdown,
+[data-theme="dark"] #panelFormMachineDropdown,
+[data-theme="control-room"] #panelFormMachineDropdown {
+  background-color: var(--bg-card-elevated) !important;
+  border-color: var(--border-card) !important;
+  color: var(--text-primary) !important;
+}
+
+[data-theme="dark"] .segmented-control,
+[data-theme="control-room"] .segmented-control {
+  background-color: var(--bg-card-subtle) !important;
 }
 
 /* Print Styles */

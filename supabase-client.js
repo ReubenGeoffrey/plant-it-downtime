@@ -310,9 +310,53 @@ async function upsertCloudIncident(record) {
     return false;
   }
 }
+async function updateCloudIncidentRecord(record) {
+  if (!record || !record.id) return false;
+  const token = getSessionToken();
+  const env = getRuntimeEnvironment();
+  if (token && env.isOnline) {
+    try {
+      const res = await fetch(`/api/incidents?id=${encodeURIComponent(record.id)}`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(record)
+      });
+      if (res.ok) return true;
+    } catch (e) {}
+  }
+
+  // Fallback: Direct PostgREST PATCH / upsert for local or desktop mode
+  const row = mapRecordToRow(record);
+  if (!row) return false;
+  try {
+    const patchBody = { ...row };
+    delete patchBody.id;
+    const patchRes = await fetch(`${REST_BASE}/incidents?id=eq.${encodeURIComponent(record.id)}`, {
+      method: 'PATCH',
+      headers: {
+        'apikey': SUPABASE_ANON_KEY,
+        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+        'Content-Type': 'application/json',
+        'Prefer': 'return=representation'
+      },
+      body: JSON.stringify(patchBody)
+    });
+    if (patchRes.ok) {
+      const updated = await patchRes.json().catch(() => []);
+      if (Array.isArray(updated) && updated.length > 0) return true;
+    }
+    // If row didn't exist yet in cloud, insert via merge-duplicates
+    return await upsertCloudIncident(record);
+  } catch (err) {
+    return false;
+  }
+}
 window.upsertCloudIncident = upsertCloudIncident;
 window.insertCloudIncident = async function(record) { return await upsertCloudIncident(record); };
-window.updateCloudIncident = async function(record) { return await upsertCloudIncident(record); };
+window.updateCloudIncident = async function(record) { return await updateCloudIncidentRecord(record); };
 
 // ----------------------------------------------------------------------------
 // 4. Bulk upsert / replace incidents
