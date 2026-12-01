@@ -487,11 +487,11 @@ window.setSpeedometerColor = function(theme) {
   });
   renderCharts();
   const names = {
-    multi: "Prism Spectrum (Multi-Color)",
+    multi: "Red · Orange · Green Speedometer",
     red: "Yokohama Crimson",
     cyan: "Cyber Cyan",
     emerald: "Emerald Pulse",
-    amber: "Solar Gold"
+    amber: "Racing Orange"
   };
   showToast(`Gauge theme: ${names[theme] || theme}`, "info");
 };
@@ -7094,31 +7094,22 @@ function getGaugeSpectrumPalette(themeKey, availPct, hasData) {
       barGradient: "linear-gradient(90deg, #F97316 0%, #F59E0B 55%, #FBBF24 100%)"
     };
   }
-  // Default: "multi" (Prism Spectrum — rich modern luminous spectrum, SLA-honest tip)
-  if (availPct < 95.0) {
-    return {
-      stops: ["#8B5CF6", "#EC4899", "#F97316", "#F43F5E", "#DC2626"],
-      glow: "rgba(244, 63, 94, 0.44)",
-      orbColor: "#EF4444",
-      ambient: "radial-gradient(circle, rgba(244,63,94,0.14) 0%, rgba(249,115,22,0.06) 52%, transparent 74%)",
-      barGradient: "linear-gradient(90deg, #8B5CF6 0%, #F97316 55%, #EF4444 100%)"
-    };
-  }
-  if (availPct < 99.0) {
-    return {
-      stops: ["#6366F1", "#3B82F6", "#06B6D4", "#F59E0B", "#F97316"],
-      glow: "rgba(245, 158, 11, 0.42)",
-      orbColor: "#F59E0B",
-      ambient: "radial-gradient(circle, rgba(245,158,11,0.14) 0%, rgba(6,182,212,0.06) 52%, transparent 74%)",
-      barGradient: "linear-gradient(90deg, #6366F1 0%, #06B6D4 50%, #F59E0B 100%)"
-    };
-  }
+  // Default: "multi" (Iconic Supercar Red -> Orange -> Amber -> Emerald Green Speedometer)
+  const isCritical = availPct < 95.0;
+  const isWarning = availPct >= 95.0 && availPct < 99.0;
   return {
-    stops: ["#6366F1", "#3B82F6", "#06B6D4", "#14B8A6", "#10B981"],
-    glow: "rgba(6, 182, 212, 0.42)",
-    orbColor: "#10B981",
-    ambient: "radial-gradient(circle, rgba(99,102,241,0.13) 0%, rgba(6,182,212,0.09) 42%, rgba(16,185,129,0.06) 66%, transparent 78%)",
-    barGradient: "linear-gradient(90deg, #6366F1 0%, #06B6D4 48%, #10B981 100%)"
+    stops: ["#DC2626", "#EF4444", "#F97316", "#F59E0B", "#84CC16", "#10B981", "#059669"],
+    glow: isCritical
+      ? "rgba(230, 0, 18, 0.48)"
+      : (isWarning ? "rgba(249, 115, 22, 0.48)" : "rgba(16, 185, 129, 0.46)"),
+    orbColor: isCritical ? "#E60012" : (isWarning ? "#F97316" : "#10B981"),
+    ambient: isCritical
+      ? "radial-gradient(circle, rgba(230,0,18,0.16) 0%, rgba(249,115,22,0.07) 52%, transparent 74%)"
+      : (isWarning
+        ? "radial-gradient(circle, rgba(249,115,22,0.15) 0%, rgba(245,158,11,0.07) 52%, transparent 74%)"
+        : "radial-gradient(circle, rgba(16,185,129,0.14) 0%, rgba(245,158,11,0.06) 44%, rgba(230,0,18,0.04) 64%, transparent 78%)"),
+    barGradient: "linear-gradient(90deg, #E60012 0%, #F97316 38%, #F59E0B 64%, #10B981 100%)",
+    isSpeedoTriColor: true
   };
 }
 
@@ -7145,8 +7136,8 @@ function renderModernAvailabilityGauge(canvas, valuePct, hasData, themeKey) {
     if (!ctx) return;
 
     const rect = canvas.getBoundingClientRect();
-    const w = Math.max(220, Math.round(rect.width || 290));
-    const h = Math.max(160, Math.round(rect.height || 200));
+    const w = Math.max(240, Math.round(rect.width || 310));
+    const h = Math.max(175, Math.round(rect.height || 212));
     const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
 
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
@@ -7159,35 +7150,44 @@ function renderModernAvailabilityGauge(canvas, valuePct, hasData, themeKey) {
     ctx.clearRect(0, 0, w, h);
 
     const chartTheme = getActiveChartTheme();
-    const startAngle = (148 * Math.PI) / 180; // 244 deg sleek open cockpit arc
-    const sweepAngle = (244 * Math.PI) / 180;
+    const startAngle = (146 * Math.PI) / 180; // 248 deg supercar cockpit sweep
+    const sweepAngle = (248 * Math.PI) / 180;
     const endTrackAngle = startAngle + sweepAngle;
 
     const cx = w / 2;
-    const cy = h * 0.565;
-    const R = Math.min(w * 0.355, h * 0.445);
-    const arcW = Math.max(12.5, Math.min(16, R * 0.195));
+    const cy = h * 0.575;
+    const R = Math.min(w * 0.315, h * 0.395);
+    const arcW = Math.max(13, Math.min(16, R * 0.195));
+    const activeRatio = Math.max(0, Math.min(1, animatedPct / 100));
 
-    // 1. Subtle Inner Precision Chronometer Dashed Ring
+    // 1. Precision Metallic Outer Cockpit Bezel Hairline
     ctx.save();
     ctx.beginPath();
-    ctx.arc(cx, cy, R - arcW * 0.5 - 10, startAngle, endTrackAngle);
-    ctx.setLineDash([2.5, 4.5]);
-    ctx.strokeStyle = chartTheme.innerRingColor;
-    ctx.lineWidth = 1.25;
+    ctx.arc(cx, cy, R + arcW * 0.5 + 13.5, startAngle - 0.04, endTrackAngle + 0.04);
+    ctx.strokeStyle = chartTheme.isDark ? "rgba(148, 163, 184, 0.22)" : "rgba(148, 163, 184, 0.30)";
+    ctx.lineWidth = 1;
     ctx.stroke();
     ctx.restore();
 
-    // 2. Calibrated Outer Precision Tick Ring (40 micro-graduations)
+    // 2. Inner Precision Chronometer Dashed Ring (frames center readout cleanly)
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, R - arcW * 0.5 - 9, startAngle, endTrackAngle);
+    ctx.setLineDash([2.5, 4.5]);
+    ctx.strokeStyle = chartTheme.innerRingColor;
+    ctx.lineWidth = 1.15;
+    ctx.stroke();
+    ctx.restore();
+
+    // 3. Calibrated 50-Tick Tachometer Rim + Crisp Micro Numerals (0, 25, 50, 75, 100)
     const totalTicks = 40;
-    const activeRatio = Math.max(0, Math.min(1, animatedPct / 100));
     for (let i = 0; i <= totalTicks; i++) {
       const frac = i / totalTicks;
       const angle = startAngle + frac * sweepAngle;
       const isMajor = i % 10 === 0;
       const isMid = i % 5 === 0 && !isMajor;
-      const rInner = R + arcW * 0.5 + 5;
-      const rOuter = rInner + (isMajor ? 8.5 : (isMid ? 5.5 : 3.2));
+      const rInner = R + arcW * 0.5 + 4.5;
+      const rOuter = rInner + (isMajor ? 7.5 : (isMid ? 5 : 2.8));
       const isLit = hasData && frac <= activeRatio + 0.004;
 
       ctx.beginPath();
@@ -7196,14 +7196,32 @@ function renderModernAvailabilityGauge(canvas, valuePct, hasData, themeKey) {
       ctx.strokeStyle = isLit
         ? interpolateMultiStopColor(palette.stops, frac)
         : chartTheme.tickInactive;
-      ctx.globalAlpha = isLit ? (isMajor ? 0.95 : 0.72) : (isMajor ? 0.6 : 0.35);
-      ctx.lineWidth = isMajor ? 2 : (isMid ? 1.4 : 1);
+      ctx.globalAlpha = isLit ? (isMajor ? 1 : 0.78) : (isMajor ? 0.55 : 0.3);
+      ctx.lineWidth = isMajor ? 2.1 : (isMid ? 1.4 : 0.95);
       ctx.lineCap = "round";
       ctx.stroke();
+
+      // Scale numerals at 0, 25, 50, 75, 100 cleanly outside the bezel
+      if (isMajor) {
+        const labelVal = String(Math.round(frac * 100));
+        const rText = R + arcW * 0.5 + 22;
+        const tx = cx + Math.cos(angle) * rText;
+        const ty = cy + Math.sin(angle) * rText;
+        ctx.save();
+        ctx.globalAlpha = isLit ? 0.9 : 0.5;
+        ctx.font = "700 8.5px 'JetBrains Mono', monospace";
+        ctx.fillStyle = isLit
+          ? (frac === 0 ? "#EF4444" : (frac === 0.5 ? "#D97706" : (frac >= 0.75 ? "#059669" : chartTheme.tickColor)))
+          : chartTheme.tickColor;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(labelVal, tx, ty);
+        ctx.restore();
+      }
     }
     ctx.globalAlpha = 1;
 
-    // 3. Recessed Background Track Arc
+    // 4. Carbon-Recessed Track + Subtle Ghost 3-Zone Guide
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy, R, startAngle, endTrackAngle);
@@ -7213,32 +7231,58 @@ function renderModernAvailabilityGauge(canvas, valuePct, hasData, themeKey) {
     ctx.stroke();
     ctx.restore();
 
-    // 4. Luminous Multi-Stop Gradient Progress Arc
+    // Subtle 3-zone undertone in unlit track so Red -> Orange -> Green zones are always visible
+    if (palette.isSpeedoTriColor) {
+      ctx.save();
+      const ghostSegs = 48;
+      ctx.globalAlpha = chartTheme.isDark ? 0.22 : 0.14;
+      for (let s = 0; s < ghostSegs; s++) {
+        const f0 = s / ghostSegs;
+        const f1 = (s + 1) / ghostSegs;
+        const a0 = startAngle + f0 * sweepAngle;
+        const a1 = startAngle + f1 * sweepAngle;
+        ctx.beginPath();
+        ctx.arc(cx, cy, R, a0, a1 + (s < ghostSegs - 1 ? 0.015 : 0));
+        ctx.strokeStyle = interpolateMultiStopColor(palette.stops, (f0 + f1) * 0.5);
+        ctx.lineWidth = arcW - 2;
+        ctx.lineCap = (s === 0 || s === ghostSegs - 1) ? "round" : "butt";
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 5. Luminous Supercar Red -> Orange -> Green Active Sweep Arc
     if (hasData && activeRatio > 0.002) {
       const valAngle = startAngle + activeRatio * sweepAngle;
-      const segCount = Math.max(18, Math.round(64 * activeRatio));
+      const segCount = Math.max(24, Math.round(72 * activeRatio));
 
-      // 4a. Soft outer luminescence pass
+      // 5a. Multi-zone outer neon luminescence bloom
       ctx.save();
-      ctx.beginPath();
-      ctx.arc(cx, cy, R, startAngle, valAngle);
-      ctx.strokeStyle = palette.orbColor;
-      ctx.globalAlpha = chartTheme.isDark ? 0.32 : 0.18;
-      ctx.lineWidth = arcW + 6;
-      ctx.lineCap = "round";
-      ctx.shadowColor = palette.glow;
-      ctx.shadowBlur = 16;
-      ctx.stroke();
+      ctx.globalAlpha = chartTheme.isDark ? 0.36 : 0.2;
+      ctx.shadowBlur = 14;
+      for (let s = 0; s < 16; s++) {
+        const f0 = (s / 16) * activeRatio;
+        const f1 = ((s + 1) / 16) * activeRatio;
+        const a0 = startAngle + f0 * sweepAngle;
+        const a1 = startAngle + f1 * sweepAngle;
+        const col = interpolateMultiStopColor(palette.stops, (f0 + f1) * 0.5);
+        ctx.beginPath();
+        ctx.arc(cx, cy, R, a0, Math.min(valAngle, a1 + 0.02));
+        ctx.strokeStyle = col;
+        ctx.shadowColor = col;
+        ctx.lineWidth = arcW + 5;
+        ctx.lineCap = (s === 0 || s === 15) ? "round" : "butt";
+        ctx.stroke();
+      }
       ctx.restore();
 
-      // 4b. Seamless angular multi-stop gradient sweep (pixel-perfect round caps)
+      // 5b. Razor-sharp seamless angular gradient sweep (Red -> Orange -> Amber -> Green)
       ctx.save();
       for (let s = 0; s < segCount; s++) {
         const f0 = s / segCount;
         const f1 = (s + 1) / segCount;
         const a0 = startAngle + f0 * activeRatio * sweepAngle;
         const a1 = startAngle + f1 * activeRatio * sweepAngle;
-        // Tiny overlap eliminates anti-aliasing hairline seams
         const pad = s < segCount - 1 ? 0.014 : 0;
         const color = interpolateMultiStopColor(palette.stops, ((f0 + f1) * 0.5) * activeRatio);
         ctx.beginPath();
@@ -7250,61 +7294,76 @@ function renderModernAvailabilityGauge(canvas, valuePct, hasData, themeKey) {
       }
       ctx.restore();
 
-      // 4c. Specular inner gloss highlight for dimensional depth
+      // 5c. Sapphire-glass dimensional specular inner ridge
       ctx.save();
       ctx.beginPath();
-      ctx.arc(cx, cy, R - arcW * 0.16, startAngle + 0.04, Math.max(startAngle + 0.05, valAngle - 0.04));
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
+      ctx.arc(cx, cy, R - arcW * 0.18, startAngle + 0.04, Math.max(startAngle + 0.05, valAngle - 0.04));
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.34)";
       ctx.lineWidth = Math.max(2, arcW * 0.18);
       ctx.lineCap = "round";
       ctx.stroke();
       ctx.restore();
 
-      // 5. 99.0% SLA Benchmark Precision Notch on outer track rim
-      const slaAngle = startAngle + 0.99 * sweepAngle;
-      const sx1 = cx + Math.cos(slaAngle) * (R - arcW * 0.65);
-      const sy1 = cy + Math.sin(slaAngle) * (R - arcW * 0.65);
-      const sx2 = cx + Math.cos(slaAngle) * (R + arcW * 0.65);
-      const sy2 = cy + Math.sin(slaAngle) * (R + arcW * 0.65);
+      // 5d. Subtle Precision LED Tachometer Segment Etches (every 10% along the swept band)
       ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(sx1, sy1);
-      ctx.lineTo(sx2, sy2);
-      ctx.strokeStyle = chartTheme.isDark ? "rgba(255,255,255,0.65)" : "rgba(15,23,42,0.45)";
-      ctx.lineWidth = 1.75;
-      ctx.lineCap = "round";
-      ctx.stroke();
+      ctx.strokeStyle = chartTheme.isDark ? "rgba(8, 12, 20, 0.42)" : "rgba(255, 255, 255, 0.42)";
+      ctx.lineWidth = 1.4;
+      for (let k = 1; k < 10; k++) {
+        const kf = k / 10;
+        if (kf >= activeRatio - 0.025) break;
+        const ka = startAngle + kf * sweepAngle;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(ka) * (R - arcW * 0.52), cy + Math.sin(ka) * (R - arcW * 0.52));
+        ctx.lineTo(cx + Math.cos(ka) * (R + arcW * 0.52), cy + Math.sin(ka) * (R + arcW * 0.52));
+        ctx.stroke();
+      }
       ctx.restore();
 
-      // 6. Glowing Precision Perimeter Orb Indicator (ZERO text overlap!)
+      // 6. Aerodynamic Supercar Perimeter Speedometer Needle Pointer + Glowing Core Orb (ZERO text overlap!)
       const orbX = cx + Math.cos(valAngle) * R;
       const orbY = cy + Math.sin(valAngle) * R;
       const tipColor = interpolateMultiStopColor(palette.stops, activeRatio);
 
-      // Soft ambient pulse halo
+      // 6a. Tapered aerodynamic tachometer pointer fin anchored strictly on the rim
       ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(valAngle);
+      ctx.shadowColor = "rgba(15, 23, 42, 0.35)";
+      ctx.shadowBlur = 5;
       ctx.beginPath();
-      ctx.arc(orbX, orbY, arcW * 0.85, 0, Math.PI * 2);
-      ctx.fillStyle = palette.glow;
-      ctx.globalAlpha = 0.42;
+      ctx.moveTo(R - arcW * 0.72, 0);        // Crisp inner needle point (well outside center text!)
+      ctx.lineTo(R - arcW * 0.15, -3.4);
+      ctx.lineTo(R + arcW * 0.5 + 9.5, 0);   // Sharp outer tach tip pointing right to the tick ring
+      ctx.lineTo(R - arcW * 0.15, 3.4);
+      ctx.closePath();
+      ctx.fillStyle = chartTheme.isDark ? "#F8FAFC" : "#0F172A";
       ctx.fill();
       ctx.restore();
 
-      // Crisp precision white outer bezel
+      // 6b. Radiant outer pulse halo around orb
       ctx.save();
-      ctx.shadowColor = "rgba(15, 23, 42, 0.28)";
-      ctx.shadowBlur = 7;
-      ctx.shadowOffsetY = 2;
       ctx.beginPath();
-      ctx.arc(orbX, orbY, arcW * 0.48, 0, Math.PI * 2);
+      ctx.arc(orbX, orbY, arcW * 0.88, 0, Math.PI * 2);
+      ctx.fillStyle = palette.glow;
+      ctx.globalAlpha = 0.45;
+      ctx.fill();
+      ctx.restore();
+
+      // 6c. Precision white outer bezel ring
+      ctx.save();
+      ctx.shadowColor = "rgba(15, 23, 42, 0.3)";
+      ctx.shadowBlur = 6;
+      ctx.shadowOffsetY = 1.5;
+      ctx.beginPath();
+      ctx.arc(orbX, orbY, arcW * 0.46, 0, Math.PI * 2);
       ctx.fillStyle = "#FFFFFF";
       ctx.fill();
       ctx.restore();
 
-      // Vibrant jewel core
+      // 6d. Glowing jewel center core
       ctx.save();
       ctx.beginPath();
-      ctx.arc(orbX, orbY, arcW * 0.26, 0, Math.PI * 2);
+      ctx.arc(orbX, orbY, arcW * 0.25, 0, Math.PI * 2);
       ctx.fillStyle = tipColor;
       ctx.fill();
       ctx.restore();
@@ -10280,15 +10339,14 @@ function drawSpeedometerToCanvas(availPct, targetPct, uptimeHrs, dtHrs, dtMins) 
     ctx.fillStyle = "#FFFFFF";
     ctx.fillRect(0, 0, 1080, 660);
 
-    // Rounded card border + Prism Spectrum top accent
+    // Rounded card border + Red -> Orange -> Green Speedometer top accent
     ctx.lineWidth = 3;
     ctx.strokeStyle = "#E2E8F0";
     const prismGrad = ctx.createLinearGradient(8, 8, 1072, 8);
-    prismGrad.addColorStop(0, "#6366F1");
-    prismGrad.addColorStop(0.3, "#06B6D4");
-    prismGrad.addColorStop(0.6, "#10B981");
-    prismGrad.addColorStop(0.85, "#F59E0B");
-    prismGrad.addColorStop(1, "#EC4899");
+    prismGrad.addColorStop(0, "#E60012");
+    prismGrad.addColorStop(0.38, "#F97316");
+    prismGrad.addColorStop(0.65, "#F59E0B");
+    prismGrad.addColorStop(1, "#10B981");
 
     if (ctx.roundRect) {
       ctx.beginPath();

@@ -512,7 +512,7 @@ body {
   left: 0;
   right: 0;
   height: 3px;
-  background: linear-gradient(90deg, #6366F1 0%, #06B6D4 30%, #10B981 60%, #F59E0B 82%, #EC4899 100%);
+  background: linear-gradient(90deg, #E60012 0%, #F97316 36%, #F59E0B 62%, #10B981 100%);
   z-index: 2;
 }
 
@@ -520,18 +520,18 @@ body {
   border-color: rgba(148, 163, 184, 0.55);
   box-shadow:
     0 4px 12px rgba(15, 23, 42, 0.05),
-    0 18px 40px -14px rgba(79, 70, 229, 0.14);
+    0 18px 40px -14px rgba(16, 185, 129, 0.16);
 }
 
 .availability-ambient-glow {
   position: absolute;
   top: 42%;
   left: 50%;
-  width: 240px;
-  height: 240px;
+  width: 250px;
+  height: 250px;
   transform: translate(-50%, -50%);
   border-radius: 9999px;
-  background: radial-gradient(circle, rgba(6, 182, 212, 0.12) 0%, rgba(16, 185, 129, 0.06) 45%, transparent 72%);
+  background: radial-gradient(circle, rgba(16, 185, 129, 0.14) 0%, rgba(245, 158, 11, 0.06) 48%, transparent 74%);
   pointer-events: none;
   z-index: 0;
   transition: background 0.35s ease;
@@ -564,7 +564,7 @@ body {
 
 .speedo-swatch.is-active {
   transform: scale(1.18);
-  box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 4px #6366F1, 0 2px 8px rgba(99, 102, 241, 0.38);
+  box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 4px #10B981, 0 2px 8px rgba(16, 185, 129, 0.4);
 }
 
 .availability-readout-value {
@@ -627,7 +627,7 @@ body {
 .availability-sla-fill {
   height: 100%;
   border-radius: 9999px;
-  background: linear-gradient(90deg, #6366F1 0%, #06B6D4 45%, #10B981 100%);
+  background: linear-gradient(90deg, #E60012 0%, #F97316 40%, #F59E0B 66%, #10B981 100%);
   transition: width 0.65s cubic-bezier(0.16, 1, 0.3, 1);
 }
 

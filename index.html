@@ -52,7 +52,7 @@
   
   <!-- Custom Yokohama Theme Stylesheet & Observability Design Tokens -->
   <link rel="stylesheet" href="tokens.css?v=1.0">
-  <link rel="stylesheet" href="styles.css?v=2.6">
+  <link rel="stylesheet" href="styles.css?v=2.7">
   
   <!-- Favicon with new Yokohama Logo -->
   <link rel="icon" type="image/png" href="favicon.png">
@@ -885,7 +885,7 @@
             <!-- Card Header -->
             <div class="relative z-10 flex flex-wrap items-center justify-between gap-2 mb-1">
               <div class="flex items-center gap-2.5">
-                <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500/15 via-cyan-500/15 to-emerald-500/15 border border-indigo-500/20 flex items-center justify-center text-indigo-600 shrink-0">
+                <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-rose-500/15 via-amber-500/15 to-emerald-500/20 border border-emerald-500/25 flex items-center justify-center text-emerald-600 shrink-0">
                   <i class="fa-solid fa-gauge-high text-xs"></i>
                 </div>
                 <div class="flex items-center gap-2">
@@ -894,38 +894,38 @@
                 </div>
               </div>
 
-              <!-- Curated Spectrum Theme Switcher -->
-              <div class="speedo-theme-dock" title="Gauge Spectrum Theme">
-                <button type="button" onclick="setSpeedometerColor('multi')" id="speedo-btn-multi" class="speedo-swatch is-active" style="background: conic-gradient(from 135deg, #6366F1, #06B6D4, #10B981, #F59E0B, #EC4899, #6366F1);" title="Prism Spectrum (Multi-Color)" aria-label="Prism Spectrum Theme"></button>
+              <!-- Curated Supercar Speedometer Theme Switcher -->
+              <div class="speedo-theme-dock" title="Speedometer Color Theme">
+                <button type="button" onclick="setSpeedometerColor('multi')" id="speedo-btn-multi" class="speedo-swatch is-active" style="background: linear-gradient(135deg, #E60012 0%, #F97316 48%, #10B981 100%);" title="Red · Orange · Green Speedometer" aria-label="Red Orange Green Speedometer"></button>
                 <button type="button" onclick="setSpeedometerColor('red')" id="speedo-btn-red" class="speedo-swatch" style="background: linear-gradient(135deg, #FF3B4E, #E60012);" title="Yokohama Crimson" aria-label="Crimson Theme"></button>
                 <button type="button" onclick="setSpeedometerColor('cyan')" id="speedo-btn-cyan" class="speedo-swatch" style="background: linear-gradient(135deg, #22D3EE, #2563EB);" title="Cyber Cyan" aria-label="Cyber Cyan Theme"></button>
                 <button type="button" onclick="setSpeedometerColor('emerald')" id="speedo-btn-emerald" class="speedo-swatch" style="background: linear-gradient(135deg, #34D399, #059669);" title="Emerald Pulse" aria-label="Emerald Theme"></button>
-                <button type="button" onclick="setSpeedometerColor('amber')" id="speedo-btn-amber" class="speedo-swatch" style="background: linear-gradient(135deg, #FBBF24, #EA580C);" title="Solar Gold" aria-label="Solar Gold Theme"></button>
+                <button type="button" onclick="setSpeedometerColor('amber')" id="speedo-btn-amber" class="speedo-swatch" style="background: linear-gradient(135deg, #FBBF24, #EA580C);" title="Racing Orange" aria-label="Racing Orange Theme"></button>
               </div>
             </div>
 
-            <!-- Precision 240° Radial Gauge Container -->
+            <!-- Precision 244° Red · Orange · Green Supercar Speedometer -->
             <div class="relative z-10 flex flex-col items-center justify-center my-auto py-1">
-              <div class="w-full max-w-[300px] h-[200px] relative flex items-center justify-center">
+              <div class="w-full max-w-[310px] h-[212px] relative flex items-center justify-center">
                 <canvas id="gaugeAvailability" class="w-full h-full block"></canvas>
                 <!-- Unobstructed Center Digital Telemetry Readout -->
                 <div class="absolute inset-0 flex flex-col items-center justify-center pt-5 pointer-events-none select-none">
                   <span id="gaugePercentText" class="availability-readout-value text-[2.15rem] sm:text-[2.45rem] font-black font-mono leading-none">100.00%</span>
                   <span class="text-[9.5px] font-extrabold uppercase tracking-[0.22em] text-slate-400 mt-1.5">Availability</span>
-                  <span id="gaugeDeltaPill" class="availability-delta-pill mt-2 bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                  <span id="gaugeDeltaPill" class="availability-delta-pill mt-2 bg-emerald-500/10 text-emerald-600 border border-emerald-500/25">
                     <i class="fa-solid fa-arrow-trend-up text-[8px]"></i> +1.00% vs 99% SLA
                   </span>
                 </div>
               </div>
 
               <!-- Precision SLA Benchmark Progress Strip -->
-              <div class="w-full max-w-[300px] px-2 mt-1">
+              <div class="w-full max-w-[300px] px-2 mt-0.5">
                 <div class="flex items-center justify-between text-[10px] font-mono font-bold text-slate-400 mb-1">
-                  <span>0%</span>
-                  <span class="text-indigo-600 dark:text-cyan-400 font-bold flex items-center gap-1">
+                  <span class="text-rose-500">0%</span>
+                  <span class="text-emerald-600 font-bold flex items-center gap-1">
                     <i class="fa-solid fa-bullseye text-[9px]"></i> Target: &ge;99.0%
                   </span>
-                  <span>100%</span>
+                  <span class="text-emerald-600">100%</span>
                 </div>
                 <div class="availability-sla-track">
                   <div id="gaugeSlaBarFill" class="availability-sla-fill" style="width: 100%;"></div>
@@ -2870,7 +2870,7 @@
   </footer>
 
   <!-- Application Logic -->
-  <script src="app.js?v=6.6"></script>
+  <script src="app.js?v=6.7"></script>
   <!-- Enterprise Observability & Advanced Visualizations Engine -->
   <script src="observability-dashboard.js?v=1.0"></script>
 
