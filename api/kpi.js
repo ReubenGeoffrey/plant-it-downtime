@@ -3,13 +3,13 @@ const {
   dbHeaders,
   requireDb,
   setCorsHeaders,
-  requireAuth,
   mapRowToRecord,
   normalizeAreaName,
   calculateAuthoritativeAvailability,
   calculateAuthoritativeClosureRate,
   calculateAuthoritativeMTTR
 } = require('./utils');
+const { requireSessionAuth } = require('./session');
 
 module.exports = async function handler(req, res) {
   setCorsHeaders(res);
@@ -21,8 +21,8 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ error: `Method ${req.method} not allowed` });
   }
 
-  const user = requireAuth(req, res);
-  if (!user) return; // 401 sent
+  const user = await requireSessionAuth(req, res, ['supervisor', 'admin']);
+  if (!user) return; // 401/403 sent
   if (!requireDb(res)) return;
 
   try {

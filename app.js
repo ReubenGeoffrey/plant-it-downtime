@@ -664,10 +664,9 @@ window.unmountAuthenticatedApp = function() {
 
 async function fetchAuthenticatedCloudData(user) {
   if (!user) return;
-  const token = typeof getSessionToken === "function" ? getSessionToken() : (sessionStorage.getItem("YOKOHAMA_SESSION_TOKEN") || "");
   const env = typeof getRuntimeEnvironment === "function" ? getRuntimeEnvironment() : { isOnline: true };
 
-  if (env.isOnline && token) {
+  if (env.isOnline) {
     try {
       // 1. Fetch Master Data from Cloud (preserves local custom master version while syncing)
       const hasLocalMaster = localStorage.getItem("YOKOHAMA_MASTER_VERSION") === "2026_master_v2";
@@ -703,9 +702,10 @@ async function fetchAuthenticatedCloudData(user) {
         console.warn("[Cloud Data] Master fetch notice:", mErr);
       }
 
-      // 2. Fetch Incidents
+      // 2. Fetch Incidents (authenticated via HttpOnly session cookie)
       const iRes = await fetch("/api/incidents", {
-        headers: { "Authorization": `Bearer ${token}` }
+        method: "GET",
+        credentials: "same-origin"
       });
       if (iRes.ok) {
         const iData = await iRes.json();
@@ -814,6 +814,7 @@ function getCurrentUser() {
 function purgeLegacyClientAuthState() {
   ["YOKOHAMA_CURRENT_USER", "YOKOHAMA_ADMIN_LOGGED_IN", "YOKOHAMA_SESSION_TOKEN"].forEach(k => {
     try { localStorage.removeItem(k); } catch (e) {}
+    try { sessionStorage.removeItem(k); } catch (e) {}
   });
   try {
     const s = JSON.parse(localStorage.getItem("YOKOHAMA_USER_ACCOUNTS") || "null");
@@ -830,12 +831,15 @@ function purgeLegacyClientAuthState() {
 }
 
 async function restoreServerSession() {
-  const token = sessionStorage.getItem("YOKOHAMA_SESSION_TOKEN");
-  if (!token) return null;
+  const env = typeof getRuntimeEnvironment === "function" ? getRuntimeEnvironment() : { isOnline: true };
+  if (!env.isOnline) return null;
   try {
-    const r = await fetch("/api/auth", { headers: { Authorization: `Bearer ${token}` } });
+    const r = await fetch("/api/auth", {
+      method: "GET",
+      credentials: "same-origin"
+    });
     if (!r.ok) {
-      sessionStorage.removeItem("YOKOHAMA_SESSION_TOKEN");
+      currentSessionUser = null;
       return null;
     }
     const d = await r.json();
@@ -846,18 +850,21 @@ async function restoreServerSession() {
   }
 }
 
-window.handleUserLogout = function() {
+window.handleUserLogout = async function() {
   currentSessionUser = null;
-  localStorage.removeItem("YOKOHAMA_CURRENT_USER");
-  localStorage.removeItem("YOKOHAMA_ADMIN_LOGGED_IN");
-  sessionStorage.removeItem("YOKOHAMA_SESSION_TOKEN");
-  localStorage.removeItem("YOKOHAMA_SESSION_TOKEN");
+  purgeLegacyClientAuthState();
+  try {
+    await fetch("/api/auth", {
+      method: "DELETE",
+      credentials: "same-origin"
+    });
+  } catch (e) {}
   unmountAuthenticatedApp();
   const userEl = document.getElementById("adminUsername");
   const passEl = document.getElementById("adminPassword");
   if (userEl) { userEl.value = ""; userEl.focus(); }
   if (passEl) { passEl.value = ""; }
-  showToast("Signed out successfully. Authentication required to continue.", "info");
+  showToast("Session invalidated and signed out successfully.", "info");
 };
 window.handleAdminLogout = window.handleUserLogout;
 
@@ -990,24 +997,24 @@ function initAuthSystem() {
       try {
         let matchedUser = null;
 
-        // Authenticate strictly against Serverless /api/auth API
+        // Authenticate strictly against Serverless /api/auth API (sets HttpOnly Secure cookie)
         try {
           const authReq = await fetch("/api/auth", {
             method: "POST",
+            credentials: "same-origin",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ username: usernameInput, password: passwordInput })
           });
 
           if (authReq.ok) {
             const authData = await authReq.json();
-            if (authData && authData.token && authData.user) {
-              sessionStorage.setItem("YOKOHAMA_SESSION_TOKEN", authData.token);
-              try { localStorage.removeItem("YOKOHAMA_SESSION_TOKEN"); } catch (e) {}
+            if (authData && authData.user) {
+              purgeLegacyClientAuthState();
               matchedUser = authData.user;
             }
           } else if (authReq.status === 429) {
             const errJson = await authReq.json().catch(() => ({}));
-            showToast(errJson.error || "Too many login attempts. Please wait before retrying.", "error");
+            showToast(errJson.error || "Account locked after 5 failed attempts. Please wait before retrying.", "error");
             return;
           } else if (authReq.status === 503) {
             showToast("Authentication service unavailable. Please try again shortly.", "error");
@@ -2526,14 +2533,13 @@ function saveMasterDataToStorage(skipCloud = false) {
       window.saveCloudMasterData(masterConfig).catch(e => console.warn("Cloud master data autosync notice:", e));
     }
 
-    // Asynchronously push to backend master-data endpoint if admin
-    const token = (typeof getSessionToken === "function") ? getSessionToken() : (sessionStorage.getItem("YOKOHAMA_SESSION_TOKEN") || "");
+    // Asynchronously push to backend master-data endpoint if admin (via HttpOnly cookie)
     const user = (typeof getCurrentUser === "function") ? getCurrentUser() : null;
-    if (token && user && user.role === "ADMIN") {
+    if (user && user.role === "ADMIN" && typeof window.saveCloudMasterData !== "function") {
       fetch("/api/master-data", {
         method: "PUT",
+        credentials: "same-origin",
         headers: {
-          "Authorization": `Bearer ${token}`,
           "Content-Type": "application/json"
         },
         body: JSON.stringify(masterConfig)

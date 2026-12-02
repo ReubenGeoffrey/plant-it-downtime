@@ -3,13 +3,13 @@ const {
   dbHeaders,
   requireDb,
   setCorsHeaders,
-  requireAuth,
   validateIncident,
   mapRowToRecord,
   mapRecordToRow,
   normalizeAreaName,
   isMissingColumnError
 } = require('./utils');
+const { requireSessionAuth } = require('./session');
 
 async function postOrPatchWithSchemaFallback(url, method, headers, extendedPayload, basePayload) {
   let res = await fetch(url, { method, headers, body: JSON.stringify(extendedPayload) });
@@ -32,7 +32,7 @@ module.exports = async function handler(req, res) {
 
   // 1. GET /api/incidents (List / Filter incidents - Authenticated)
   if (req.method === 'GET') {
-    const user = requireAuth(req, res);
+    const user = await requireSessionAuth(req, res, ['operator', 'supervisor', 'admin']);
     if (!user) return; // 401 sent
     if (!requireDb(res)) return;
 
@@ -71,7 +71,7 @@ module.exports = async function handler(req, res) {
 
   // 2. POST /api/incidents (Create incident with server-side validation & mapping)
   if (req.method === 'POST') {
-    const user = requireAuth(req, res, ['OPERATOR', 'SUPERVISOR', 'ADMIN']);
+    const user = await requireSessionAuth(req, res, ['operator', 'supervisor', 'admin']);
     if (!user) return; // 401/403 sent
     if (!requireDb(res)) return;
 
@@ -279,7 +279,7 @@ module.exports = async function handler(req, res) {
 
   // 3. PUT /api/incidents (Update incident - Admin only)
   if (req.method === 'PUT') {
-    const user = requireAuth(req, res, ['ADMIN']);
+    const user = await requireSessionAuth(req, res, ['admin']);
     if (!user) return; // 401/403 sent
     if (!requireDb(res)) return;
 
@@ -342,7 +342,7 @@ module.exports = async function handler(req, res) {
 
   // 4. DELETE /api/incidents (Delete incident - Admin only)
   if (req.method === 'DELETE') {
-    const adminUser = requireAuth(req, res, ['ADMIN']);
+    const adminUser = await requireSessionAuth(req, res, ['admin']);
     if (!adminUser) return; // 401/403 sent
     if (!requireDb(res)) return;
 

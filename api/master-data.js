@@ -2,9 +2,9 @@ const {
   SUPABASE_URL,
   dbHeaders,
   requireDb,
-  setCorsHeaders,
-  requireAuth
+  setCorsHeaders
 } = require('./utils');
+const { requireSessionAuth } = require('./session');
 
 // Default plant master constants
 const DEFAULT_AREAS = [
@@ -77,7 +77,7 @@ module.exports = async function handler(req, res) {
 
   // 1. GET /api/master-data - Strictly require authentication
   if (req.method === 'GET') {
-    const user = requireAuth(req, res);
+    const user = await requireSessionAuth(req, res, ['operator', 'supervisor', 'admin']);
     if (!user) return; // 401 sent if not authenticated
     if (!requireDb(res)) return;
 
@@ -105,7 +105,7 @@ module.exports = async function handler(req, res) {
 
   // 2. PUT /api/master-data (Admin only)
   if (req.method === 'PUT') {
-    const admin = requireAuth(req, res, ['ADMIN']);
+    const admin = await requireSessionAuth(req, res, ['admin']);
     if (!admin) return; // 401/403 sent
     if (!requireDb(res)) return;
 

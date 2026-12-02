@@ -3,16 +3,19 @@ const {
   SUPABASE_ANON_KEY,
   dbHeaders,
   requireDb,
-  setCorsHeaders,
-  requireAuth
+  setCorsHeaders
 } = require('./utils');
+const {
+  supabaseAdmin,
+  requireSessionAuth
+} = require('./session');
 
 async function probeAnonBlocked(tableName) {
   const anonHeaders = { apikey: SUPABASE_ANON_KEY };
   if (!String(SUPABASE_ANON_KEY).startsWith('sb_')) {
     anonHeaders.Authorization = `Bearer ${SUPABASE_ANON_KEY}`;
   }
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/${tableName}?select=id&limit=1`, {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${tableName}?select=*&limit=1`, {
     method: 'GET',
     headers: anonHeaders
   });
@@ -39,7 +42,7 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ error: `Method ${req.method} not allowed` });
   }
 
-  const admin = requireAuth(req, res, ['ADMIN']);
+  const admin = await requireSessionAuth(req, res, ['admin']);
   if (!admin) return;
   if (!requireDb(res)) return;
 
@@ -78,7 +81,7 @@ module.exports = async function handler(req, res) {
       return s === 'completed' || s === 'closed';
     }).length;
 
-    const [extRes, masterRes, usersRes, anonProbeRes] = await Promise.allSettled([
+    const [extRes, masterRes, authUsersRes, anonProbeRes] = await Promise.allSettled([
       fetch(`${SUPABASE_URL}/rest/v1/incidents?select=id,issue_time,closed_time,shift,created_by,created_by_name,updated_by,actor_name&limit=1`, {
         method: 'GET',
         headers: dbHeaders()
@@ -87,17 +90,16 @@ module.exports = async function handler(req, res) {
         method: 'GET',
         headers: dbHeaders()
       }),
-      fetch(`${SUPABASE_URL}/rest/v1/user_accounts?select=id`, {
-        method: 'GET',
-        headers: dbHeaders()
-      }),
+      supabaseAdmin ? supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 50 }) : Promise.resolve(null),
       (async () => {
         if (!SUPABASE_ANON_KEY) return null;
-        const [usersBlocked, incBlocked] = await Promise.all([
+        const [usersBlocked, incBlocked, sessBlocked, lockBlocked] = await Promise.all([
           probeAnonBlocked('user_accounts'),
-          probeAnonBlocked('incidents')
+          probeAnonBlocked('incidents'),
+          probeAnonBlocked('auth_sessions'),
+          probeAnonBlocked('auth_lockouts')
         ]);
-        return Boolean(usersBlocked && incBlocked);
+        return Boolean(usersBlocked && incBlocked && sessBlocked && lockBlocked);
       })()
     ]);
 
@@ -126,11 +128,8 @@ module.exports = async function handler(req, res) {
     }
 
     let userAccountsCount = null;
-    if (usersRes.status === 'fulfilled' && usersRes.value && usersRes.value.ok) {
-      try {
-        const uRows = await usersRes.value.json();
-        if (Array.isArray(uRows)) userAccountsCount = uRows.length;
-      } catch (e) {}
+    if (authUsersRes.status === 'fulfilled' && authUsersRes.value && authUsersRes.value.data && Array.isArray(authUsersRes.value.data.users)) {
+      userAccountsCount = authUsersRes.value.data.users.length;
     }
 
     let anonAccessBlocked = null;
@@ -149,7 +148,8 @@ module.exports = async function handler(req, res) {
       extendedSchemaActive,
       cloudMasterStats,
       userAccountsCount,
-      anonAccessBlocked
+      anonAccessBlocked,
+      authMode: 'supabase-auth-httponly-cookie'
     });
   } catch (err) {
     console.error('[Health] Internal error:', err);

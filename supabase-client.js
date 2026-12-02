@@ -1,6 +1,6 @@
 // ============================================================================
-// YOKOHAMA MES PORTAL - SECURE API CLIENT DATA LAYER (v3.4)
-// Production Hardened: Server-Only DB Access, sessionStorage Tokens, Zero Secrets
+// YOKOHAMA MES PORTAL - SECURE API CLIENT DATA LAYER (v3.5)
+// Production Hardened: Supabase Auth + HttpOnly Secure Cookies, Zero JS Tokens
 // ============================================================================
 
 // ----------------------------------------------------------------------------
@@ -27,31 +27,19 @@ function getRuntimeEnvironment() {
 window.getRuntimeEnvironment = getRuntimeEnvironment;
 window.isLocalEnvironment = function() { return getRuntimeEnvironment().isLocal; };
 
+// Session tokens are held exclusively in HttpOnly cookies — never readable by JS
 function getSessionToken() {
-  if (typeof window === 'undefined') return '';
-  try {
-    return window.sessionStorage?.getItem('YOKOHAMA_SESSION_TOKEN') || '';
-  } catch (e) {
-    return '';
-  }
+  return '';
 }
 
-function setSessionToken(token) {
+function setSessionToken() {
   if (typeof window === 'undefined') return;
-  try {
-    window.localStorage?.removeItem('YOKOHAMA_SESSION_TOKEN');
-  } catch (e) {}
-  try {
-    if (token) {
-      window.sessionStorage?.setItem('YOKOHAMA_SESSION_TOKEN', token);
-    } else {
-      window.sessionStorage?.removeItem('YOKOHAMA_SESSION_TOKEN');
-    }
-  } catch (e) {}
+  try { window.localStorage?.removeItem('YOKOHAMA_SESSION_TOKEN'); } catch (e) {}
+  try { window.sessionStorage?.removeItem('YOKOHAMA_SESSION_TOKEN'); } catch (e) {}
 }
 
 // ----------------------------------------------------------------------------
-// 1. Authenticate user strictly via Serverless /api/auth
+// 1. Authenticate user strictly via Serverless /api/auth (sets HttpOnly cookie)
 // ----------------------------------------------------------------------------
 async function authenticateUserWithSupabase(username, password) {
   const cleanUsername = (username || '').trim().toLowerCase();
@@ -65,13 +53,14 @@ async function authenticateUserWithSupabase(username, password) {
   try {
     const res = await fetch('/api/auth', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username: cleanUsername, password: rawPassword })
     });
 
     if (res.status === 429) {
       const errData = await res.json().catch(() => ({}));
-      return { user: null, rateLimited: true, retryAfter: errData.retryAfter || 60, error: errData.error };
+      return { user: null, rateLimited: true, retryAfter: errData.retryAfter || 900, error: errData.error };
     }
 
     if (res.status === 503) {
@@ -81,9 +70,9 @@ async function authenticateUserWithSupabase(username, password) {
 
     if (res.ok) {
       const data = await res.json();
-      if (data && data.token && data.user) {
-        setSessionToken(data.token);
-        return { user: data.user, token: data.token, connected: true };
+      if (data && data.user) {
+        setSessionToken();
+        return { user: data.user, connected: true };
       }
     }
 
@@ -95,20 +84,33 @@ async function authenticateUserWithSupabase(username, password) {
 }
 window.authenticateUserWithSupabase = authenticateUserWithSupabase;
 
+async function logoutFromServer() {
+  setSessionToken();
+  const env = getRuntimeEnvironment();
+  if (!env.isOnline) return true;
+  try {
+    const res = await fetch('/api/auth', {
+      method: 'DELETE',
+      credentials: 'same-origin'
+    });
+    return res.ok;
+  } catch (e) {
+    return false;
+  }
+}
+window.logoutFromServer = logoutFromServer;
+
 // ----------------------------------------------------------------------------
-// 2. Fetch all incidents (Requires Authenticated Session)
+// 2. Fetch all incidents (Authenticated via HttpOnly Cookie)
 // ----------------------------------------------------------------------------
 async function fetchCloudIncidents() {
-  const token = getSessionToken();
   const env = getRuntimeEnvironment();
 
-  if (token && env.isOnline) {
+  if (env.isOnline) {
     try {
       const res = await fetch('/api/incidents', {
         method: 'GET',
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
+        credentials: 'same-origin'
       });
       if (res.ok) {
         const data = await res.json();
@@ -128,16 +130,13 @@ window.fetchCloudIncidents = fetchCloudIncidents;
 // 3. Upsert / Update a single incident via /api/incidents
 // ----------------------------------------------------------------------------
 async function upsertCloudIncident(record) {
-  const token = getSessionToken();
   const env = getRuntimeEnvironment();
-  if (token && env.isOnline) {
+  if (env.isOnline) {
     try {
       const res = await fetch('/api/incidents', {
         method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(record)
       });
       if (res.ok) return true;
@@ -148,16 +147,13 @@ async function upsertCloudIncident(record) {
 
 async function updateCloudIncidentRecord(record) {
   if (!record || !record.id) return false;
-  const token = getSessionToken();
   const env = getRuntimeEnvironment();
-  if (token && env.isOnline) {
+  if (env.isOnline) {
     try {
       const res = await fetch(`/api/incidents?id=${encodeURIComponent(record.id)}`, {
         method: 'PUT',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(record)
       });
       if (res.ok) return true;
@@ -174,17 +170,14 @@ window.updateCloudIncident = async function(record) { return await updateCloudIn
 // ----------------------------------------------------------------------------
 async function bulkUpsertCloudIncidents(records, mode = 'append') {
   if (!Array.isArray(records) || records.length === 0) return false;
-  const token = getSessionToken();
   const env = getRuntimeEnvironment();
 
-  if (token && env.isOnline) {
+  if (env.isOnline) {
     try {
       const res = await fetch('/api/incidents', {
         method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ records, mode })
       });
       if (res.ok) return true;
@@ -199,14 +192,13 @@ window.bulkUpsertCloudIncidents = bulkUpsertCloudIncidents;
 // ----------------------------------------------------------------------------
 async function deleteCloudIncident(id) {
   if (!id || id === 'SYS_CONFIG_MASTER_DATA') return false;
-  const token = getSessionToken();
   const env = getRuntimeEnvironment();
 
-  if (token && env.isOnline) {
+  if (env.isOnline) {
     try {
       const res = await fetch(`/api/incidents?id=${encodeURIComponent(id)}`, {
         method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` }
+        credentials: 'same-origin'
       });
       if (res.ok) return true;
     } catch (e) {}
@@ -219,19 +211,16 @@ window.deleteCloudIncident = deleteCloudIncident;
 // 6. Clear All Incidents (Strict Confirmation Phrase Required - Admin Only)
 // ----------------------------------------------------------------------------
 async function clearAllCloudIncidents(confirmPhrase = '') {
-  const token = getSessionToken();
   const env = getRuntimeEnvironment();
   const phrase = confirmPhrase || 'CONFIRM RESET';
   let apiSuccess = false;
 
-  if (token && env.isOnline) {
+  if (env.isOnline) {
     try {
       const res = await fetch(`/api/incidents?action=clear_all&confirmPhrase=${encodeURIComponent(phrase)}`, {
         method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'clear_all',
           confirmPhrase: phrase
@@ -251,14 +240,13 @@ window.clearAllCloudIncidents = clearAllCloudIncidents;
 // 6b. Master Data Synchronization via /api/master-data
 // ----------------------------------------------------------------------------
 async function fetchCloudMasterData() {
-  const token = getSessionToken();
   const env = getRuntimeEnvironment();
 
-  if (token && env.isOnline) {
+  if (env.isOnline) {
     try {
       const res = await fetch('/api/master-data', {
         method: 'GET',
-        headers: { 'Authorization': `Bearer ${token}` }
+        credentials: 'same-origin'
       });
       if (res.ok) {
         const data = await res.json();
@@ -276,17 +264,14 @@ window.fetchCloudMasterData = fetchCloudMasterData;
 
 async function saveCloudMasterData(masterConfig) {
   if (!masterConfig || typeof masterConfig !== 'object') return false;
-  const token = getSessionToken();
   const env = getRuntimeEnvironment();
 
-  if (token && env.isOnline) {
+  if (env.isOnline) {
     try {
       const res = await fetch('/api/master-data', {
         method: 'PUT',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(masterConfig)
       });
       if (res.ok) return true;
@@ -302,16 +287,13 @@ window.saveCloudMasterData = saveCloudMasterData;
 // 7. Update User Account Credentials (Admin Only via /api/auth)
 // ----------------------------------------------------------------------------
 async function updateCloudUserAccount(role, username, displayName, password, currentPassword) {
-  const token = getSessionToken();
   const env = getRuntimeEnvironment();
-  if (token && env.isOnline) {
+  if (env.isOnline) {
     try {
       const res = await fetch('/api/auth', {
         method: 'PUT',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ role, username, displayName, password, currentPassword })
       });
       const data = await res.json().catch(() => ({}));
@@ -417,7 +399,6 @@ async function runDatabaseHealthAudit() {
   const checkedAt = new Date().toISOString();
   const env = getRuntimeEnvironment();
   const pendingQueue = getPendingMutationQueue();
-  const token = getSessionToken();
 
   const report = {
     checkedAt,
@@ -437,8 +418,8 @@ async function runDatabaseHealthAudit() {
     error: null
   };
 
-  if (!token) {
-    report.error = 'Authentication session required';
+  if (!env.isOnline) {
+    report.error = 'Server connection required';
     return report;
   }
 
@@ -446,9 +427,7 @@ async function runDatabaseHealthAudit() {
   try {
     const res = await fetch('/api/health', {
       method: 'GET',
-      headers: {
-        'Authorization': `Bearer ${token}`
-      }
+      credentials: 'same-origin'
     });
     const elapsed = Date.now() - t0;
     if (!res.ok) {
