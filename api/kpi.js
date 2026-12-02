@@ -1,6 +1,7 @@
 const {
   SUPABASE_URL,
-  SUPABASE_KEY,
+  dbHeaders,
+  requireDb,
   setCorsHeaders,
   requireAuth,
   mapRowToRecord,
@@ -22,6 +23,7 @@ module.exports = async function handler(req, res) {
 
   const user = requireAuth(req, res);
   if (!user) return; // 401 sent
+  if (!requireDb(res)) return;
 
   try {
     const { month, year, startDate, endDate, area } = req.query || {};
@@ -34,10 +36,12 @@ module.exports = async function handler(req, res) {
 
     const sRes = await fetch(query, {
       method: 'GET',
-      headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
+      headers: dbHeaders()
     });
 
     if (!sRes.ok) {
+      const errText = await sRes.text().catch(() => '');
+      console.error('[KPI] Failed to fetch incidents:', sRes.status, errText);
       return res.status(500).json({ error: 'Failed to fetch incident telemetry for KPIs' });
     }
 
@@ -127,6 +131,7 @@ module.exports = async function handler(req, res) {
       hasOperatingData
     });
   } catch (err) {
-    return res.status(500).json({ error: 'KPI calculation failed', message: err.message });
+    console.error('[KPI] Calculation failed:', err);
+    return res.status(500).json({ error: 'KPI calculation failed' });
   }
 };

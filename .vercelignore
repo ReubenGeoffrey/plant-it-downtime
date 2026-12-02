@@ -5,3 +5,10 @@ tests
 *.cs
 *.py
 *.tsv
+BUG_REPORT.md
+DESIGN_SYSTEM.md
+README.md
+docs
+server.js
+tmp_test.js
+full-audit-code.txt

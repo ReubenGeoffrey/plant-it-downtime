@@ -18,18 +18,4 @@ CREATE INDEX IF NOT EXISTS idx_incidents_status
 
 NOTIFY pgrst, 'reload schema';
 
-/*
-OPTIONAL RLS HARDENING
-Run this block ONLY AFTER adding SUPABASE_SERVICE_ROLE_KEY
-in Vercel Project Settings -> Environment Variables.
-
-ALTER TABLE public.user_accounts ENABLE ROW LEVEL SECURITY;
-
-DROP POLICY IF EXISTS "Block anon access to user_accounts" ON public.user_accounts;
-CREATE POLICY "Block anon access to user_accounts"
-  ON public.user_accounts
-  FOR ALL
-  TO anon
-  USING (false)
-  WITH CHECK (false);
-*/
+-- For Row-Level Security lockdown after deploying with SUPABASE_SERVICE_ROLE_KEY, run docs/supabase_rls_lockdown.sql

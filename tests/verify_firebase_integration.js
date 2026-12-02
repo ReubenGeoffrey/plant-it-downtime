@@ -94,8 +94,8 @@ const appJs = fs.readFileSync('app.js', 'utf8');
 assert(appJs.includes('window.isFirebaseActive'), 'app.js must check isFirebaseActive');
 assert(appJs.includes('window.fetchFirebaseIncidents'), 'app.js must hook fetchFirebaseIncidents');
 assert(appJs.includes('window.bulkUpsertFirebaseIncidents'), 'app.js must hook bulkUpsertFirebaseIncidents');
-assert(appJs.includes('window.authenticateUserWithFirebase'), 'app.js must hook authenticateUserWithFirebase');
-console.log('▶ [Test 6] app.js contains reactive Firebase lifecycle hooks... ✅ PASSED');
+assert(!/authenticateUserWithFirebase\(usernameInput/.test(appJs), 'app.js must not authenticate users client-side via Firebase');
+console.log('▶ [Test 6] app.js contains Firebase sync hooks without client-side auth... ✅ PASSED');
 
 console.log('\n========================================================================');
 console.log('SUMMARY: ALL 6 FIREBASE INTEGRATION TESTS PASSED (100%)');

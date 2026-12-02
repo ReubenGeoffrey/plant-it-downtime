@@ -549,6 +549,7 @@ window.handleDateTimeChange = function() {
 // --- Mount / Unmount Authenticated Application Shell (SEC-01) ---
 window.mountAuthenticatedApp = function(currentUser) {
   if (!currentUser) return;
+  currentSessionUser = currentUser;
 
   const appMountRoot = document.getElementById("appMountRoot");
   const template = document.getElementById("authenticatedAppTemplate");
@@ -663,7 +664,7 @@ window.unmountAuthenticatedApp = function() {
 
 async function fetchAuthenticatedCloudData(user) {
   if (!user) return;
-  const token = typeof getSessionToken === "function" ? getSessionToken() : (sessionStorage.getItem("YOKOHAMA_SESSION_TOKEN") || localStorage.getItem("YOKOHAMA_SESSION_TOKEN"));
+  const token = typeof getSessionToken === "function" ? getSessionToken() : (sessionStorage.getItem("YOKOHAMA_SESSION_TOKEN") || "");
   const env = typeof getRuntimeEnvironment === "function" ? getRuntimeEnvironment() : { isOnline: true };
 
   if (env.isOnline && token) {
@@ -742,37 +743,11 @@ async function fetchAuthenticatedCloudData(user) {
 document.addEventListener("DOMContentLoaded", async () => {
   initLiveClock();
   await initStorage();
+  purgeLegacyClientAuthState();
   initAuthSystem();
-
-  const currentUser = getCurrentUser();
-  const token = typeof getSessionToken === "function" ? getSessionToken() : (sessionStorage.getItem("YOKOHAMA_SESSION_TOKEN") || localStorage.getItem("YOKOHAMA_SESSION_TOKEN"));
-
-  if (currentUser) {
-    if (token) {
-      try {
-        const authRes = await fetch("/api/auth", {
-          headers: { "Authorization": `Bearer ${token}` }
-        });
-        if (authRes.status === 401 || authRes.status === 403) {
-          localStorage.removeItem("YOKOHAMA_CURRENT_USER");
-          localStorage.removeItem("YOKOHAMA_ADMIN_LOGGED_IN");
-          sessionStorage.removeItem("YOKOHAMA_SESSION_TOKEN");
-          localStorage.removeItem("YOKOHAMA_SESSION_TOKEN");
-          unmountAuthenticatedApp();
-          return;
-        }
-        if (authRes.ok) {
-          const aData = await authRes.json();
-          if (aData && aData.authenticated && aData.user) {
-            mountAuthenticatedApp(aData.user);
-            return;
-          }
-        }
-      } catch (err) {
-        // Offline / fallback allowed if verified locally
-      }
-    }
-    mountAuthenticatedApp(currentUser);
+  const user = await restoreServerSession();
+  if (user) {
+    mountAuthenticatedApp(user);
   } else {
     unmountAuthenticatedApp();
   }
@@ -786,7 +761,6 @@ document.addEventListener("DOMContentLoaded", async () => {
 const DEFAULT_USER_ACCOUNTS = {
   operator: {
     username: "operator",
-    passwordHash: "ec6e1c25258002eb1c67d15c7f45da7945fa4c58778fd7d88faa5e53e3b4698d",
     role: "OPERATOR",
     displayName: "Plant Operator",
     allowedTabs: ["entry"],
@@ -796,7 +770,6 @@ const DEFAULT_USER_ACCOUNTS = {
   },
   supervisor: {
     username: "supervisor",
-    passwordHash: "4e4c56e4a15f89f05c2f4c72613da2a18c9665d4f0d6acce16415eb06f9be776",
     role: "SUPERVISOR",
     displayName: "Production Supervisor",
     allowedTabs: ["entry", "kpi", "logs", "all"],
@@ -806,7 +779,6 @@ const DEFAULT_USER_ACCOUNTS = {
   },
   admin: {
     username: "admin",
-    passwordHash: "240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9",
     role: "ADMIN",
     displayName: "Plant IT Admin",
     allowedTabs: ["entry", "kpi", "logs", "all", "settings"],
@@ -829,35 +801,53 @@ function saveUserAccountsToStorage() {
   }
 }
 
+let currentSessionUser = null;
+
 function getCurrentUser() {
-  const userJson = localStorage.getItem("YOKOHAMA_CURRENT_USER");
-  if (userJson) {
-    try {
-      const u = JSON.parse(userJson);
-      if (u && u.username && u.role) {
-        if (!u.allowedTabs) {
-          u.allowedTabs = u.role === "OPERATOR" ? ["entry"] : (u.role === "SUPERVISOR" ? ["entry", "kpi", "logs", "all"] : ["entry", "kpi", "logs", "all", "settings"]);
-        }
-        return u;
-      }
-    } catch (e) {}
+  const u = currentSessionUser;
+  if (u && u.username && u.role && !u.allowedTabs) {
+    u.allowedTabs = u.role === "OPERATOR" ? ["entry"] : (u.role === "SUPERVISOR" ? ["entry", "kpi", "logs", "all"] : ["entry", "kpi", "logs", "all", "settings"]);
   }
-  return null;
+  return u;
 }
 
-window.quickLoginRole = function(roleKey) {
-  const user = USER_ACCOUNTS[roleKey.toLowerCase()];
-  if (!user) {
-    showToast(`Role "${roleKey}" not recognized.`, "warning");
-    return;
+function purgeLegacyClientAuthState() {
+  ["YOKOHAMA_CURRENT_USER", "YOKOHAMA_ADMIN_LOGGED_IN", "YOKOHAMA_SESSION_TOKEN"].forEach(k => {
+    try { localStorage.removeItem(k); } catch (e) {}
+  });
+  try {
+    const s = JSON.parse(localStorage.getItem("YOKOHAMA_USER_ACCOUNTS") || "null");
+    if (s && typeof s === "object") {
+      Object.values(s).forEach(a => {
+        if (a) {
+          delete a.passwordHash;
+          delete a.plainPassword;
+        }
+      });
+      localStorage.setItem("YOKOHAMA_USER_ACCOUNTS", JSON.stringify(s));
+    }
+  } catch (e) {}
+}
+
+async function restoreServerSession() {
+  const token = sessionStorage.getItem("YOKOHAMA_SESSION_TOKEN");
+  if (!token) return null;
+  try {
+    const r = await fetch("/api/auth", { headers: { Authorization: `Bearer ${token}` } });
+    if (!r.ok) {
+      sessionStorage.removeItem("YOKOHAMA_SESSION_TOKEN");
+      return null;
+    }
+    const d = await r.json();
+    currentSessionUser = (d && d.authenticated && d.user) ? d.user : null;
+    return currentSessionUser;
+  } catch (e) {
+    return null;
   }
-  localStorage.setItem("YOKOHAMA_CURRENT_USER", JSON.stringify(user));
-  localStorage.setItem("YOKOHAMA_ADMIN_LOGGED_IN", "true");
-  mountAuthenticatedApp(user);
-  showToast(`Signed in as ${user.displayName} (${user.role})!`, "success");
-};
+}
 
 window.handleUserLogout = function() {
+  currentSessionUser = null;
   localStorage.removeItem("YOKOHAMA_CURRENT_USER");
   localStorage.removeItem("YOKOHAMA_ADMIN_LOGGED_IN");
   sessionStorage.removeItem("YOKOHAMA_SESSION_TOKEN");
@@ -978,21 +968,7 @@ function updateViewsVisibility(tabName, user) {
   }
 }
 
-// --- Hash-based Verification ---
-async function hashCredential(str) {
-  try {
-    if (typeof crypto !== "undefined" && crypto.subtle) {
-      const buffer = new TextEncoder().encode(str);
-      const hashBuffer = await crypto.subtle.digest('SHA-256', buffer);
-      const hashArray = Array.from(new Uint8Array(hashBuffer));
-      return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-    }
-  } catch (e) {
-    console.warn("crypto.subtle not available, fallback auth used", e);
-  }
-  return str;
-}
-
+// --- Server-Side Authentication Initialization ---
 function initAuthSystem() {
   const currentUser = getCurrentUser();
   updateAuthUI(currentUser);
@@ -1002,7 +978,7 @@ function initAuthSystem() {
     loginForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       const usernameInput = (document.getElementById("adminUsername")?.value || "").trim().toLowerCase();
-      const passwordInput = (document.getElementById("adminPassword")?.value || "").trim();
+      const passwordInput = document.getElementById("adminPassword")?.value || "";
 
       const submitBtn = loginForm.querySelector("button[type='submit']");
       const originalBtnHTML = submitBtn ? submitBtn.innerHTML : "";
@@ -1013,113 +989,36 @@ function initAuthSystem() {
 
       try {
         let matchedUser = null;
-        let cloudConnected = false;
 
-        // 1. Authenticate against Serverless /api/auth API (Authoritative Server-Enforced RBAC in Cloud)
-        let serverAuthenticated = false;
-        const isOnline = typeof window.isLocalEnvironment === "function" ? !window.isLocalEnvironment() : true;
-        if (isOnline) {
-          try {
-            const authReq = await fetch("/api/auth", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ username: usernameInput, password: passwordInput })
-            });
-            if (authReq.ok) {
-              const authData = await authReq.json();
-              if (authData && authData.token && authData.user) {
-                serverAuthenticated = true;
-                matchedUser = authData.user;
-                sessionStorage.setItem("YOKOHAMA_SESSION_TOKEN", authData.token);
-                localStorage.setItem("YOKOHAMA_SESSION_TOKEN", authData.token);
-              }
-            } else if (authReq.status === 429) {
-              const errJson = await authReq.json().catch(() => ({}));
-              showToast(errJson.error || "Too many login attempts. Please wait before retrying.", "error");
-              return;
-            }
-          } catch (apiErr) {
-            console.warn("Direct /api/auth serverless call skipped/offline, testing resilient fallbacks:", apiErr);
-          }
-        }
+        // Authenticate strictly against Serverless /api/auth API
+        try {
+          const authReq = await fetch("/api/auth", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ username: usernameInput, password: passwordInput })
+          });
 
-        // 2. Cloud Supabase Database Check (if API serverless route is bypassed in desktop/webview)
-        if (!matchedUser && typeof window.authenticateUserWithSupabase === "function") {
-          try {
-            const authRes = await window.authenticateUserWithSupabase(usernameInput, passwordInput);
-            if (authRes && typeof authRes === "object") {
-              if (authRes.connected) {
-                cloudConnected = true;
-                if (authRes.user) {
-                  const cloudUser = authRes.user;
-                  matchedUser = {
-                    username: cloudUser.username,
-                    role: cloudUser.role,
-                    displayName: cloudUser.display_name || cloudUser.displayName || (cloudUser.role === "OPERATOR" ? "Plant Operator" : (cloudUser.role === "SUPERVISOR" ? "Production Supervisor" : "Plant IT Admin")),
-                    canExport: cloudUser.can_export !== false,
-                    canManageSettings: cloudUser.can_manage_settings === true,
-                    themeColor: cloudUser.theme_color || "red",
-                    allowedTabs: cloudUser.role === "OPERATOR" ? ["entry"] : (cloudUser.role === "SUPERVISOR" ? ["entry", "kpi", "logs", "all"] : ["entry", "kpi", "logs", "all", "settings"])
-                  };
-                  const rKey = (cloudUser.role || "").toLowerCase();
-                  if (USER_ACCOUNTS[rKey]) {
-                    USER_ACCOUNTS[rKey].username = cloudUser.username;
-                    USER_ACCOUNTS[rKey].displayName = cloudUser.display_name;
-                    USER_ACCOUNTS[rKey].passwordHash = cloudUser.password_hash;
-                    delete USER_ACCOUNTS[rKey].plainPassword;
-                    saveUserAccountsToStorage();
-                  }
-                }
-              }
+          if (authReq.ok) {
+            const authData = await authReq.json();
+            if (authData && authData.token && authData.user) {
+              sessionStorage.setItem("YOKOHAMA_SESSION_TOKEN", authData.token);
+              try { localStorage.removeItem("YOKOHAMA_SESSION_TOKEN"); } catch (e) {}
+              matchedUser = authData.user;
             }
-          } catch (cloudErr) {
-            console.warn("Cloud auth error, testing offline fallback:", cloudErr);
-            cloudConnected = false;
+          } else if (authReq.status === 429) {
+            const errJson = await authReq.json().catch(() => ({}));
+            showToast(errJson.error || "Too many login attempts. Please wait before retrying.", "error");
+            return;
+          } else if (authReq.status === 503) {
+            showToast("Authentication service unavailable. Please try again shortly.", "error");
+            return;
           }
-        }
-
-        // 2b. Firebase Firestore & Auth Check (Google AI Studio / Firebase Deployments)
-        if (!matchedUser && typeof window.isFirebaseActive === "function" && window.isFirebaseActive() && typeof window.authenticateUserWithFirebase === "function") {
-          try {
-            const fbRes = await window.authenticateUserWithFirebase(usernameInput, passwordInput);
-            if (fbRes && fbRes.connected && fbRes.user) {
-              matchedUser = fbRes.user;
-              cloudConnected = true;
-            }
-          } catch (fbErr) {
-            console.warn("[Firebase] Auth check notice:", fbErr);
-          }
-        }
-
-        // 3. Offline Standalone Fallback: Compares cryptographic SHA-256 hashes only (zero plain passwords)
-        if (!matchedUser) {
-          const pHash = await hashCredential(passwordInput);
-          for (const key of Object.keys(USER_ACCOUNTS)) {
-            const acc = USER_ACCOUNTS[key];
-            if (acc && acc.username && acc.username.toLowerCase() === usernameInput) {
-              const isMatch = (acc.passwordHash && pHash === acc.passwordHash) ||
-                (acc.role === "SUPERVISOR" && (pHash === "4e4c56e4a15f89f05c2f4c72613da2a18c9665d4f0d6acce16415eb06f9be776" || pHash === "7b1c3e3a4e929f0464f89d79ca82fe5daff0da070c01a1e7b9dd4bcf6b509ef5")) ||
-                (acc.role === "OPERATOR" && (pHash === "ec6e1c25258002eb1c67d15c7f45da7945fa4c58778fd7d88faa5e53e3b4698d" || pHash === "5746b142df3f4ddbfdf0fa49c30fef6509f6e5a61fc726ff2c0cb77d7ffccff0")) ||
-                (acc.role === "ADMIN" && (pHash === "240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9"));
-              if (isMatch) {
-                matchedUser = {
-                  username: acc.username,
-                  role: acc.role,
-                  displayName: acc.displayName,
-                  canExport: acc.canExport !== false,
-                  canManageSettings: acc.canManageSettings === true,
-                  themeColor: acc.themeColor || "red",
-                  allowedTabs: acc.allowedTabs || (acc.role === "OPERATOR" ? ["entry"] : (acc.role === "SUPERVISOR" ? ["entry", "kpi", "logs", "all"] : ["entry", "kpi", "logs", "all", "settings"]))
-                };
-                break;
-              }
-            }
-          }
+        } catch (apiErr) {
+          showToast("Cannot reach the server.", "error");
+          return;
         }
 
         if (matchedUser) {
-          localStorage.setItem("YOKOHAMA_CURRENT_USER", JSON.stringify(matchedUser));
-          localStorage.setItem("YOKOHAMA_ADMIN_LOGGED_IN", "true");
           mountAuthenticatedApp(matchedUser);
           showToast(`Welcome ${matchedUser.displayName}! Signed in as ${matchedUser.role}.`, "success");
         } else {
@@ -1247,10 +1146,10 @@ function updateAuthUI(currentUser) {
 
       headerAuthAction.innerHTML = `
         <div class="flex items-center gap-2">
-          <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg ${c.bg} border ${c.border} ${c.text} text-xs font-bold" title="${currentUser.displayName}">
+          <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg ${c.bg} border ${c.border} ${c.text} text-xs font-bold" title="${escapeHtml(currentUser.displayName || '')}">
             <span class="w-2 h-2 rounded-full ${c.pulse} animate-pulse"></span>
             <i class="fa-solid ${c.icon} text-[10px]"></i>
-            <span class="font-mono">${currentUser.role}</span>
+            <span class="font-mono">${escapeHtml(currentUser.role)}</span>
           </div>
           <button onclick="handleUserLogout()" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors flex items-center gap-1" title="Sign out of current session">
             <i class="fa-solid fa-arrow-right-from-bracket text-red-400"></i>
@@ -1425,7 +1324,7 @@ window.renderMasterMachinesTable = function() {
     
     return `
       <tr class="hover:bg-slate-50 transition-colors group">
-        <td class="px-3 py-2 font-mono font-black text-slate-900">${m.code}</td>
+        <td class="px-3 py-2 font-mono font-black text-slate-900">${escapeHtml(m.code)}</td>
         <td class="px-3 py-2 font-medium text-slate-700">${escapeHtml(m.name || m.code)}</td>
         <td class="px-3 py-2">
           <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">${escapeHtml(m.process || '')}</span>
@@ -1433,10 +1332,10 @@ window.renderMasterMachinesTable = function() {
         <td class="px-3 py-2 font-medium text-slate-600">${escapeHtml(m.area || '')}</td>
         <td class="px-3 py-2">${critBadge}</td>
         <td class="px-3 py-2 text-right whitespace-nowrap">
-          <button type="button" onclick="editMachineMaster('${m.code}')" class="px-2 py-1 rounded text-[11px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 mr-1 border border-blue-200 transition-colors">
+          <button type="button" onclick="editMachineMaster(${jsArg(m.code)})" class="px-2 py-1 rounded text-[11px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 mr-1 border border-blue-200 transition-colors">
             <i class="fa-solid fa-pencil"></i> Edit
           </button>
-          <button type="button" onclick="deleteMachineMaster('${m.code}')" class="px-2 py-1 rounded text-[11px] font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 transition-colors">
+          <button type="button" onclick="deleteMachineMaster(${jsArg(m.code)})" class="px-2 py-1 rounded text-[11px] font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 transition-colors">
             <i class="fa-solid fa-trash-can"></i>
           </button>
         </td>
@@ -1627,7 +1526,7 @@ window.editMachineMaster = function(code) {
   if (btnSave) btnSave.innerHTML = `<i class="fa-solid fa-check mr-1"></i> Update`;
   if (btnCancel) btnCancel.classList.remove("hidden");
   if (badge) badge.classList.remove("hidden");
-  if (title) title.innerHTML = `<i class="fa-solid fa-pencil text-blue-600"></i> Edit Machine: <span class="font-mono">${m.code}</span>`;
+  if (title) title.innerHTML = `<i class="fa-solid fa-pencil text-blue-600"></i> Edit Machine: <span class="font-mono">${escapeHtml(m.code)}</span>`;
 
   document.getElementById("formAddMachine")?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 };
@@ -1689,10 +1588,10 @@ window.renderMasterNaturesGrid = function() {
           <span class="font-black text-xs text-slate-800 tracking-wide font-mono truncate" title="${escapeHtml(nat)}">${escapeHtml(nat)}</span>
         </div>
         <div class="flex items-center gap-1">
-          <button type="button" onclick="editNatureMaster('${escapeHtml(nat)}')" class="p-1.5 text-slate-400 hover:text-blue-600 rounded transition-colors" title="Edit Nature name">
+          <button type="button" onclick="editNatureMaster(${jsArg(nat)})" class="p-1.5 text-slate-400 hover:text-blue-600 rounded transition-colors" title="Edit Nature name">
             <i class="fa-solid fa-pencil text-xs"></i>
           </button>
-          <button type="button" onclick="deleteNatureMaster('${escapeHtml(nat)}')" class="p-1.5 text-slate-400 hover:text-red-600 rounded transition-colors" title="Delete Nature">
+          <button type="button" onclick="deleteNatureMaster(${jsArg(nat)})" class="p-1.5 text-slate-400 hover:text-red-600 rounded transition-colors" title="Delete Nature">
             <i class="fa-solid fa-trash-can text-xs"></i>
           </button>
         </div>
@@ -1819,10 +1718,10 @@ window.renderMasterCategoriesGrid = function() {
           <span class="font-bold text-xs text-slate-800 truncate" title="${escapeHtml(cat)}">${escapeHtml(cat)}</span>
         </div>
         <div class="flex items-center gap-1">
-          <button type="button" onclick="editCategoryMaster('${escapeHtml(cat)}')" class="p-1.5 text-slate-400 hover:text-blue-600 rounded transition-colors" title="Edit category name">
+          <button type="button" onclick="editCategoryMaster(${jsArg(cat)})" class="p-1.5 text-slate-400 hover:text-blue-600 rounded transition-colors" title="Edit category name">
             <i class="fa-solid fa-pencil text-xs"></i>
           </button>
-          <button type="button" onclick="deleteCategoryMaster('${escapeHtml(cat)}')" class="p-1.5 text-slate-400 hover:text-red-600 rounded transition-colors" title="Delete category">
+          <button type="button" onclick="deleteCategoryMaster(${jsArg(cat)})" class="p-1.5 text-slate-400 hover:text-red-600 rounded transition-colors" title="Delete category">
             <i class="fa-solid fa-trash-can text-xs"></i>
           </button>
         </div>
@@ -1952,10 +1851,10 @@ window.renderMasterAreasGrid = function() {
           <span class="text-[10px] text-slate-400 font-mono">${machCount} machines linked</span>
         </div>
         <div class="flex items-center gap-1">
-          <button type="button" onclick="editAreaMaster('${escapeHtml(area)}')" class="p-1.5 text-slate-400 hover:text-blue-600 rounded transition-colors" title="Edit Area name">
+          <button type="button" onclick="editAreaMaster(${jsArg(area)})" class="p-1.5 text-slate-400 hover:text-blue-600 rounded transition-colors" title="Edit Area name">
             <i class="fa-solid fa-pencil text-xs"></i>
           </button>
-          <button type="button" onclick="deleteAreaMaster('${escapeHtml(area)}')" class="p-1.5 text-slate-400 hover:text-red-600 rounded transition-colors" title="Delete area">
+          <button type="button" onclick="deleteAreaMaster(${jsArg(area)})" class="p-1.5 text-slate-400 hover:text-red-600 rounded transition-colors" title="Delete area">
             <i class="fa-solid fa-trash-can text-xs"></i>
           </button>
         </div>
@@ -2092,10 +1991,10 @@ window.renderMasterRespGrid = function() {
           <span class="font-black text-xs text-slate-800 tracking-wide font-mono truncate" title="${escapeHtml(resp)}">${escapeHtml(resp)}</span>
         </div>
         <div class="flex items-center gap-1">
-          <button type="button" onclick="editResponsibilityMaster('${escapeHtml(resp)}')" class="p-1.5 text-slate-400 hover:text-blue-600 rounded transition-colors" title="Edit Responsibility name">
+          <button type="button" onclick="editResponsibilityMaster(${jsArg(resp)})" class="p-1.5 text-slate-400 hover:text-blue-600 rounded transition-colors" title="Edit Responsibility name">
             <i class="fa-solid fa-pencil text-xs"></i>
           </button>
-          <button type="button" onclick="deleteResponsibilityMaster('${escapeHtml(resp)}')" class="p-1.5 text-slate-400 hover:text-red-600 rounded transition-colors" title="Delete responsibility">
+          <button type="button" onclick="deleteResponsibilityMaster(${jsArg(resp)})" class="p-1.5 text-slate-400 hover:text-red-600 rounded transition-colors" title="Delete responsibility">
             <i class="fa-solid fa-trash-can text-xs"></i>
           </button>
         </div>
@@ -2224,10 +2123,10 @@ window.renderMasterPersonnelGrid = function() {
           <span class="font-bold text-xs text-slate-800 tracking-wide truncate" title="${escapeHtml(person)}">${escapeHtml(person)}</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
-          <button type="button" onclick="editPersonnelMaster('${escapeHtml(person)}')" class="p-1.5 text-slate-400 hover:text-blue-600 rounded transition-colors" title="Edit name">
+          <button type="button" onclick="editPersonnelMaster(${jsArg(person)})" class="p-1.5 text-slate-400 hover:text-blue-600 rounded transition-colors" title="Edit name">
             <i class="fa-solid fa-pencil text-xs"></i>
           </button>
-          <button type="button" onclick="deletePersonnelMaster('${escapeHtml(person)}')" class="p-1.5 text-slate-400 hover:text-red-600 rounded transition-colors" title="Remove person">
+          <button type="button" onclick="deletePersonnelMaster(${jsArg(person)})" class="p-1.5 text-slate-400 hover:text-red-600 rounded transition-colors" title="Remove person">
             <i class="fa-solid fa-trash-can text-xs"></i>
           </button>
         </div>
@@ -2385,9 +2284,9 @@ window.handleUpdateUserAccount = async function(e, roleKey) {
 
   const newDisplayName = (dispEl?.value || "").trim();
   const newUsername = (userEl?.value || "").trim();
-  const currentPass = (curPassEl?.value || "").trim();
-  const newPass = (passEl?.value || "").trim();
-  const confPass = (confEl?.value || "").trim();
+  const currentPass = curPassEl?.value || "";
+  const newPass = passEl?.value || "";
+  const confPass = confEl?.value || "";
 
   if (!newUsername) {
     showToast("Username cannot be empty!", "warning");
@@ -2422,46 +2321,43 @@ window.handleUpdateUserAccount = async function(e, roleKey) {
       if (confEl) confEl.focus();
       return;
     }
-    if (newPass.length < 4) {
-      showToast("Password must be at least 4 characters long!", "warning");
+    if (newPass.length < 12) {
+      showToast("Password must be at least 12 characters long!", "warning");
       if (passEl) passEl.focus();
       return;
     }
-    const pHash = await hashCredential(newPass);
-    acc.passwordHash = pHash;
-    delete acc.plainPassword;
     passwordChanged = true;
   }
 
   // SEC-03 & SEC-04: Authoritative Server Verification via /api/auth (PUT)
-  let cloudSuccess = false;
-  let cloudReason = null;
-  if (typeof window.updateCloudUserAccount === "function") {
-    try {
-      const cloudRes = await window.updateCloudUserAccount(acc.role, newUsername, newDisplayName, newPass, currentPass);
-      if (cloudRes && cloudRes.success) {
-        cloudSuccess = true;
-      } else {
-        showToast(cloudRes.error || "Current password verification failed on server. Credentials not updated.", "error");
-        if (curPassEl) { curPassEl.value = ""; curPassEl.focus(); }
-        return;
-      }
-    } catch (e) {
-      console.warn("[Supabase] Cloud user sync warning:", e);
+  if (typeof window.updateCloudUserAccount !== "function") {
+    showToast("Server unavailable. Credentials not updated.", "error");
+    return;
+  }
+  try {
+    const cloudRes = await window.updateCloudUserAccount(acc.role, newUsername, newDisplayName, newPass, currentPass);
+    if (!cloudRes || !cloudRes.success) {
+      showToast((cloudRes && cloudRes.error) || "Current password verification failed on server. Credentials not updated.", "error");
+      if (curPassEl) { curPassEl.value = ""; curPassEl.focus(); }
+      return;
     }
+  } catch (e) {
+    showToast("Server unavailable. Credentials not updated.", "error");
+    return;
   }
 
   acc.username = newUsername;
+  delete acc.passwordHash;
   delete acc.plainPassword;
   if (newDisplayName) acc.displayName = newDisplayName;
 
   saveUserAccountsToStorage();
 
-  // If the updated user is currently logged in, sync session
+  // If the updated user is currently logged in, sync in-memory session
   const currentUser = getCurrentUser();
   if (currentUser && currentUser.role === acc.role) {
-    localStorage.setItem("YOKOHAMA_CURRENT_USER", JSON.stringify(acc));
-    updateAuthUI(acc);
+    currentSessionUser = { ...currentSessionUser, username: acc.username, displayName: acc.displayName };
+    updateAuthUI(currentSessionUser);
   }
 
   // Clear password inputs
@@ -2476,11 +2372,7 @@ window.handleUpdateUserAccount = async function(e, roleKey) {
   }
 
   const passMsg = passwordChanged ? " and password updated" : "";
-  if (cloudSuccess) {
-    showToast(`${acc.role} credentials successfully updated and verified in Supabase cloud!`, "success");
-  } else {
-    showToast(`${acc.role} account credentials saved! Username: "${newUsername}"${passMsg}.`, "success");
-  }
+  showToast(`${acc.role} credentials successfully updated and verified in Supabase cloud! Username: "${newUsername}"${passMsg}.`, "success");
 };
 
 // --- Reset Master Settings to Factory Defaults (SEC-07: Protected Confirmation) ---
@@ -2635,7 +2527,7 @@ function saveMasterDataToStorage(skipCloud = false) {
     }
 
     // Asynchronously push to backend master-data endpoint if admin
-    const token = (typeof getSessionToken === "function") ? getSessionToken() : (sessionStorage.getItem("YOKOHAMA_SESSION_TOKEN") || localStorage.getItem("YOKOHAMA_SESSION_TOKEN"));
+    const token = (typeof getSessionToken === "function") ? getSessionToken() : (sessionStorage.getItem("YOKOHAMA_SESSION_TOKEN") || "");
     const user = (typeof getCurrentUser === "function") ? getCurrentUser() : null;
     if (token && user && user.role === "ADMIN") {
       fetch("/api/master-data", {
@@ -2846,14 +2738,11 @@ async function initStorage() {
       if (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) {
         USER_ACCOUNTS = parsed;
         Object.keys(USER_ACCOUNTS).forEach(k => {
-          if (USER_ACCOUNTS[k]) delete USER_ACCOUNTS[k].plainPassword;
+          if (USER_ACCOUNTS[k]) {
+            delete USER_ACCOUNTS[k].passwordHash;
+            delete USER_ACCOUNTS[k].plainPassword;
+          }
         });
-        if (USER_ACCOUNTS.operator) {
-          USER_ACCOUNTS.operator.passwordHash = "ec6e1c25258002eb1c67d15c7f45da7945fa4c58778fd7d88faa5e53e3b4698d";
-        }
-        if (USER_ACCOUNTS.supervisor && USER_ACCOUNTS.supervisor.passwordHash === "7b1c3e3a4e929f0464f89d79ca82fe5daff0da070c01a1e7b9dd4bcf6b509ef5") {
-          USER_ACCOUNTS.supervisor.passwordHash = "4e4c56e4a15f89f05c2f4c72613da2a18c9665d4f0d6acce16415eb06f9be776";
-        }
         saveUserAccountsToStorage();
       } else {
         USER_ACCOUNTS = JSON.parse(JSON.stringify(DEFAULT_USER_ACCOUNTS));
@@ -2902,7 +2791,7 @@ async function initStorage() {
           if (USER_ACCOUNTS[roleKey]) {
             USER_ACCOUNTS[roleKey].username = ca.username;
             USER_ACCOUNTS[roleKey].displayName = ca.display_name;
-            USER_ACCOUNTS[roleKey].passwordHash = ca.password_hash;
+            delete USER_ACCOUNTS[roleKey].passwordHash;
             delete USER_ACCOUNTS[roleKey].plainPassword;
           }
         });
@@ -3003,7 +2892,7 @@ async function initStorage() {
               if (USER_ACCOUNTS[roleKey]) {
                 USER_ACCOUNTS[roleKey].username = ca.username;
                 USER_ACCOUNTS[roleKey].displayName = ca.display_name;
-                USER_ACCOUNTS[roleKey].passwordHash = ca.password_hash;
+                delete USER_ACCOUNTS[roleKey].passwordHash;
                 delete USER_ACCOUNTS[roleKey].plainPassword;
               }
             });
@@ -3089,7 +2978,7 @@ window.triggerManualCloudSync = async function() {
             if (USER_ACCOUNTS[roleKey]) {
               USER_ACCOUNTS[roleKey].username = ca.username;
               USER_ACCOUNTS[roleKey].displayName = ca.display_name;
-              USER_ACCOUNTS[roleKey].passwordHash = ca.password_hash;
+              delete USER_ACCOUNTS[roleKey].passwordHash;
               delete USER_ACCOUNTS[roleKey].plainPassword;
             }
           });
@@ -3495,7 +3384,7 @@ function initNatureSelector(activeNature) {
     else if (u.includes("HARD")) icon = "fa-server";
 
     return `
-      <button type="button" onclick="setFormNature('${escapeHtml(nat)}')" aria-pressed="${isSelected ? 'true' : 'false'}" class="flex-1 min-w-[75px] py-1.5 px-3 rounded-lg text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer ${activeClasses}">
+      <button type="button" onclick="setFormNature(${jsArg(nat)})" aria-pressed="${isSelected ? 'true' : 'false'}" class="flex-1 min-w-[75px] py-1.5 px-3 rounded-lg text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer ${activeClasses}">
         <i class="fa-solid ${icon} text-xs"></i> <span>${escapeHtml(nat)}</span>
       </button>
     `;
@@ -4773,9 +4662,9 @@ function getCategoryBadge(category) {
       return `<span class="inline-flex items-center px-2.5 py-1 rounded text-[11px] font-bold bg-purple-50 text-purple-700 border border-purple-200 shadow-2xs"><i class="fa-solid fa-gears mr-1 text-[10px] text-purple-600"></i>MES</span>`;
     case "keyboard":
     case "Hardware / PC":
-      return `<span class="inline-flex items-center px-2.5 py-1 rounded text-[11px] font-bold bg-cyan-50 text-cyan-700 border border-cyan-200 shadow-2xs"><i class="fa-solid fa-keyboard mr-1 text-[10px] text-cyan-600"></i>${cat}</span>`;
+      return `<span class="inline-flex items-center px-2.5 py-1 rounded text-[11px] font-bold bg-cyan-50 text-cyan-700 border border-cyan-200 shadow-2xs"><i class="fa-solid fa-keyboard mr-1 text-[10px] text-cyan-600"></i>${escapeHtml(cat)}</span>`;
     default:
-      return `<span class="inline-flex items-center px-2.5 py-1 rounded text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200 shadow-2xs"><i class="fa-solid fa-tag mr-1 text-[10px] text-slate-400"></i>${cat || 'Other'}</span>`;
+      return `<span class="inline-flex items-center px-2.5 py-1 rounded text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200 shadow-2xs"><i class="fa-solid fa-tag mr-1 text-[10px] text-slate-400"></i>${escapeHtml(cat || 'Other')}</span>`;
   }
 }
 
@@ -4786,11 +4675,11 @@ function updateTableCategoryStrip() {
 
   if (dateIndEl) {
     if (currentFilter.dateFrom && currentFilter.dateTo) {
-      dateIndEl.innerHTML = `<i class="fa-regular fa-calendar-check text-[#E60012] mr-1"></i> <span class="text-slate-900 font-bold">${currentFilter.dateFrom}</span> to <span class="text-slate-900 font-bold">${currentFilter.dateTo}</span>`;
+      dateIndEl.innerHTML = `<i class="fa-regular fa-calendar-check text-[#E60012] mr-1"></i> <span class="text-slate-900 font-bold">${escapeHtml(currentFilter.dateFrom)}</span> to <span class="text-slate-900 font-bold">${escapeHtml(currentFilter.dateTo)}</span>`;
     } else if (currentFilter.dateFrom) {
-      dateIndEl.innerHTML = `<i class="fa-regular fa-calendar-check text-[#E60012] mr-1"></i> Date: <span class="text-slate-900 font-bold">${currentFilter.dateFrom}</span>`;
+      dateIndEl.innerHTML = `<i class="fa-regular fa-calendar-check text-[#E60012] mr-1"></i> Date: <span class="text-slate-900 font-bold">${escapeHtml(currentFilter.dateFrom)}</span>`;
     } else if (currentFilter.dateTo) {
-      dateIndEl.innerHTML = `<i class="fa-regular fa-calendar-check text-[#E60012] mr-1"></i> Up to: <span class="text-slate-900 font-bold">${currentFilter.dateTo}</span>`;
+      dateIndEl.innerHTML = `<i class="fa-regular fa-calendar-check text-[#E60012] mr-1"></i> Up to: <span class="text-slate-900 font-bold">${escapeHtml(currentFilter.dateTo)}</span>`;
     } else {
       dateIndEl.innerHTML = `<i class="fa-regular fa-calendar text-slate-400 mr-1"></i> All Dates (${downtimeRecords.length} Records)`;
     }
@@ -4848,8 +4737,8 @@ function updateTableCategoryStrip() {
     const active = currentFilter.category === cat;
     let colorClass = active ? "bg-[#E60012] text-white shadow-xs" : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100";
     return `
-      <button type="button" onclick="setCategoryFilter('${cat}')" class="px-2.5 py-1 rounded text-[11px] font-bold transition-all cursor-pointer ${colorClass}">
-        ${cat}: <span class="font-mono">${counts[cat]}</span>
+      <button type="button" onclick="setCategoryFilter(${jsArg(cat)})" class="px-2.5 py-1 rounded text-[11px] font-bold transition-all cursor-pointer ${colorClass}">
+        ${escapeHtml(cat)}: <span class="font-mono">${counts[cat]}</span>
       </button>
     `;
   }).join("");
@@ -5617,7 +5506,7 @@ function renderRecordsTable() {
     const safeId = escapeHtml(rec.id);
 
     return `
-      <tr onclick="viewRecordDetails('${safeId}')" class="border-b border-slate-100 group">
+      <tr onclick="viewRecordDetails(${jsArg(rec.id)})" class="border-b border-slate-100 group">
         <td class="px-3 py-2.5 whitespace-nowrap align-top">
           <div class="font-mono text-[11px] font-extrabold text-slate-900 leading-tight">${safeId}</div>
           <div class="text-[11px] font-semibold text-slate-500 mt-1 flex items-center gap-1">
@@ -5662,17 +5551,17 @@ function renderRecordsTable() {
         </td>
         <td class="sticky-actions-col px-3 py-2.5 text-right whitespace-nowrap align-middle" onclick="event.stopPropagation()">
           <div class="inline-flex items-center justify-end gap-1">
-            <button type="button" onclick="viewRecordDetails('${safeId}')" aria-label="View record ${safeId}" title="View Full Details" class="log-action-btn log-action-view">
+            <button type="button" onclick="viewRecordDetails(${jsArg(rec.id)})" aria-label="View record ${safeId}" title="View Full Details" class="log-action-btn log-action-view">
               <i class="fa-solid fa-eye text-[11px]"></i>
             </button>
             ${isAdminUser ? `
-            <button type="button" onclick="loadRecordForEdit('${safeId}')" aria-label="Edit record ${safeId}" title="Edit Incident Entry" class="log-action-btn log-action-edit">
+            <button type="button" onclick="loadRecordForEdit(${jsArg(rec.id)})" aria-label="Edit record ${safeId}" title="Edit Incident Entry" class="log-action-btn log-action-edit">
               <i class="fa-solid fa-pen-to-square text-[11px]"></i><span>Edit</span>
             </button>
-            <button type="button" onclick="toggleRecordStatus('${safeId}')" aria-label="Toggle status for record ${safeId}" title="${isCompleted ? 'Reopen Incident (Mark Open)' : 'Complete Incident (Mark Completed)'}" class="log-action-btn log-action-toggle">
+            <button type="button" onclick="toggleRecordStatus(${jsArg(rec.id)})" aria-label="Toggle status for record ${safeId}" title="${isCompleted ? 'Reopen Incident (Mark Open)' : 'Complete Incident (Mark Completed)'}" class="log-action-btn log-action-toggle">
               <i class="fa-solid fa-arrows-rotate text-[11px]"></i>
             </button>
-            <button type="button" onclick="deleteRecord('${safeId}')" aria-label="Delete record ${safeId}" title="Delete Incident Entry" class="log-action-btn log-action-delete">
+            <button type="button" onclick="deleteRecord(${jsArg(rec.id)})" aria-label="Delete record ${safeId}" title="Delete Incident Entry" class="log-action-btn log-action-delete">
               <i class="fa-solid fa-trash-can text-[11px]"></i><span>Delete</span>
             </button>
             ` : ''}
@@ -5694,7 +5583,7 @@ function renderRecordsTable() {
         : `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-800 border border-red-200 pulse-red-indicator"><i class="fa-solid fa-triangle-exclamation mr-1 text-red-600 text-[9px]"></i>Open</span>`;
 
       return `
-        <div onclick="viewRecordDetails('${safeId}')" class="incident-card-item flex flex-col justify-between gap-2.5">
+        <div onclick="viewRecordDetails(${jsArg(rec.id)})" class="incident-card-item flex flex-col justify-between gap-2.5">
           <div class="flex items-start justify-between gap-2">
             <div class="min-w-0">
               <div class="flex items-center gap-2 flex-wrap">
@@ -5729,17 +5618,17 @@ function renderRecordsTable() {
               ${escapeHtml(rec.solvedBy || 'Unassigned')}
             </span>
             <div class="flex items-center gap-1.5 shrink-0">
-              <button type="button" onclick="viewRecordDetails('${safeId}')" class="log-action-btn log-action-view">
+              <button type="button" onclick="viewRecordDetails(${jsArg(rec.id)})" class="log-action-btn log-action-view">
                 <i class="fa-solid fa-eye text-[11px]"></i><span>View</span>
               </button>
               ${isAdminUser ? `
-              <button type="button" onclick="loadRecordForEdit('${safeId}')" class="log-action-btn log-action-edit">
+              <button type="button" onclick="loadRecordForEdit(${jsArg(rec.id)})" class="log-action-btn log-action-edit">
                 <i class="fa-solid fa-pen-to-square text-[11px]"></i><span>Edit</span>
               </button>
-              <button type="button" onclick="toggleRecordStatus('${safeId}')" title="${isCompleted ? 'Mark Open' : 'Mark Completed'}" class="log-action-btn log-action-toggle">
+              <button type="button" onclick="toggleRecordStatus(${jsArg(rec.id)})" title="${isCompleted ? 'Mark Open' : 'Mark Completed'}" class="log-action-btn log-action-toggle">
                 <i class="fa-solid fa-arrows-rotate text-[11px]"></i>
               </button>
-              <button type="button" onclick="deleteRecord('${safeId}')" class="log-action-btn log-action-delete">
+              <button type="button" onclick="deleteRecord(${jsArg(rec.id)})" class="log-action-btn log-action-delete">
                 <i class="fa-solid fa-trash-can text-[11px]"></i><span>Delete</span>
               </button>
               ` : ''}
@@ -5863,13 +5752,13 @@ window.viewRecordDetails = function(id) {
     const safeId = escapeHtml(rec.id);
     if (isAdmin) {
       modalActionsEl.innerHTML = `
-        <button type="button" onclick="closeDetailsModal(); loadRecordForEdit('${safeId}');" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors">
+        <button type="button" onclick="closeDetailsModal(); loadRecordForEdit(${jsArg(rec.id)});" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors">
           <i class="fa-solid fa-pen-to-square"></i> Edit Entry
         </button>
-        <button type="button" onclick="toggleRecordStatus('${safeId}'); viewRecordDetails('${safeId}');" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors">
+        <button type="button" onclick="toggleRecordStatus(${jsArg(rec.id)}); viewRecordDetails(${jsArg(rec.id)});" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors">
           <i class="fa-solid fa-arrows-rotate"></i> ${isCompleted ? "Mark Open" : "Mark Completed"}
         </button>
-        <button type="button" onclick="closeDetailsModal(); deleteRecord('${safeId}');" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors">
+        <button type="button" onclick="closeDetailsModal(); deleteRecord(${jsArg(rec.id)});" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors">
           <i class="fa-solid fa-trash-can"></i> Delete
         </button>
       `;
@@ -6152,6 +6041,28 @@ window.copySupabaseMigrationSql = async function() {
   showToast("See docs/supabase_migration_2026_schema_rls.sql to copy migration SQL.", "info");
 };
 
+const SUPABASE_RLS_LOCKDOWN_SQL = [
+  "-- Run in Supabase SQL Editor ONLY after the app is deployed using SUPABASE_SERVICE_ROLE_KEY",
+  "alter table public.incidents enable row level security;",
+  "alter table public.user_accounts enable row level security;",
+  "revoke all on table public.incidents from anon, authenticated;",
+  "revoke all on table public.user_accounts from anon, authenticated;",
+  "notify pgrst, 'reload schema';",
+  "-- Verify: both rows must show rowsecurity = true",
+  "select tablename, rowsecurity from pg_tables where schemaname = 'public' and tablename in ('incidents','user_accounts');"
+].join("\n");
+
+window.copySupabaseRlsSql = async function() {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(SUPABASE_RLS_LOCKDOWN_SQL);
+      showToast("RLS lockdown SQL copied — paste into Supabase SQL Editor and click Run.", "success");
+      return;
+    }
+  } catch (e) {}
+  showToast("See docs/supabase_rls_lockdown.sql to copy the RLS lockdown SQL.", "info");
+};
+
 window.renderDatabaseHealthPanel = async function(showFeedback = false) {
   const badgeEl = document.getElementById("dbHealthOverallBadge");
   const metaEl = document.getElementById("dbHealthMetaText");
@@ -6205,7 +6116,7 @@ window.renderDatabaseHealthPanel = async function(showFeedback = false) {
   if (!report.connected) {
     badgeEl.className = "inline-flex items-center gap-1.5 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-mono";
     badgeEl.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></span> OFFLINE / DEGRADED`;
-  } else if (localIntegrityIssues > 0 || report.pendingQueueCount > 0 || !report.masterRowPresent) {
+  } else if (localIntegrityIssues > 0 || report.pendingQueueCount > 0 || !report.masterRowPresent || report.anonAccessBlocked === false) {
     badgeEl.className = "inline-flex items-center gap-1.5 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-mono";
     badgeEl.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span> ATTENTION NEEDED`;
   } else {
@@ -6330,6 +6241,19 @@ window.renderDatabaseHealthPanel = async function(showFeedback = false) {
       report.pendingQueueCount === 0
         ? "All local changes are synchronized to Supabase (0 queued writes)."
         : `${report.pendingQueueCount} change(s) waiting to sync — click Sync Cloud Now.`
+    ),
+    checkRow(
+      report.anonAccessBlocked === true,
+      report.anonAccessBlocked === null || report.anonAccessBlocked === undefined,
+      "Database Access Rules (Row-Level Security)",
+      report.anonAccessBlocked === true
+        ? "Public anon key is blocked from incidents & user_accounts."
+        : (report.anonAccessBlocked === false
+          ? "Public anon key can still read data — run the RLS lockdown SQL."
+          : "Add SUPABASE_ANON_KEY to server env to verify."),
+      report.anonAccessBlocked === false
+        ? `<button type="button" onclick="copySupabaseRlsSql()" class="px-2.5 py-1 rounded-md text-[10px] font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 cursor-pointer"><i class="fa-regular fa-copy mr-1"></i>Copy RLS SQL</button>`
+        : ""
     )
   ].join("");
 
@@ -6738,7 +6662,7 @@ function populateDashboardMonths() {
     const m = parts[1];
     const mIdx = parseInt(m, 10) - 1;
     const label = `${getMonthName(mIdx)} ${y}`;
-    html += `<option value="${mStr}">${label}</option>`;
+    html += `<option value="${escapeHtml(mStr)}">${escapeHtml(label)}</option>`;
   });
 
   select.innerHTML = html;
@@ -6872,6 +6796,11 @@ function escapeHtml(str) {
     .replace(/'/g, "&#039;");
 }
 window.escapeHtml = escapeHtml;
+
+function jsArg(v) {
+  return escapeHtml(JSON.stringify(String(v ?? "")));
+}
+window.jsArg = jsArg;
 
 // --- KPI Calculations ---
 function renderKPIs() {
@@ -8715,7 +8644,7 @@ function renderAreaUptimeMatrix() {
     const nodeCode = nodeCodes[area] || "NODE // 00";
 
     html += `
-      <div onclick="filterByAreaFromCard('${escapeHtml(area)}')" class="cursor-pointer group p-4 rounded-xl border border-slate-200 bg-white hover:border-emerald-500 hover:shadow-md transition-all relative overflow-hidden flex flex-col justify-between hover:scale-[1.01] hover:-translate-y-0.5" title="Click to filter incident log for ${escapeHtml(area)}">
+      <div onclick="filterByAreaFromCard(${jsArg(area)})" class="cursor-pointer group p-4 rounded-xl border border-slate-200 bg-white hover:border-emerald-500 hover:shadow-md transition-all relative overflow-hidden flex flex-col justify-between hover:scale-[1.01] hover:-translate-y-0.5" title="Click to filter incident log for ${escapeHtml(area)}">
         <!-- Top Status Stripe -->
         <div class="absolute top-0 left-0 right-0 h-1 ${topBarColor}"></div>
 

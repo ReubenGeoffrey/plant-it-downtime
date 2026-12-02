@@ -16,6 +16,11 @@
 (function(window, document) {
   "use strict";
 
+  const esc = (s) => (typeof window.escapeHtml === "function"
+    ? window.escapeHtml(s)
+    : String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])));
+  const jsA = (v) => esc(JSON.stringify(String(v ?? "")));
+
   // =========================================================================
   // 1. THEME & SYSTEM PREFERENCES CONTROLLER
   // =========================================================================
@@ -1485,7 +1490,7 @@
 
     standardAreas.forEach(area => {
       html += `<div class="flex items-center gap-1 my-1">`;
-      html += `<span class="w-24 text-[11px] font-bold text-slate-700 truncate">${area}</span>`;
+      html += `<span class="w-24 text-[11px] font-bold text-slate-700 truncate">${esc(area)}</span>`;
       
       for (let day = 1; day <= 31; day++) {
         const dayStr = String(day).padStart(2, "0");
@@ -1505,8 +1510,8 @@
 
         html += `
           <button type="button" 
-            onclick="filterByHeatmapCell('${area}', ${day})"
-            title="${area} • Day ${day}: ${dayAvail.toFixed(1)}% (${dayDtMins}m loss)"
+            onclick="filterByHeatmapCell(${jsA(area)}, ${day})"
+            title="${esc(area)} • Day ${day}: ${dayAvail.toFixed(1)}% (${dayDtMins}m loss)"
             class="heatmap-cell ${cellColor}">
             ${dayDtMins > 0 ? (dayDtMins > 60 ? (dayDtMins/60).toFixed(0)+'h' : dayDtMins) : ''}
           </button>
@@ -1561,7 +1566,7 @@
       return `
         <div class="p-2.5 rounded-lg border border-slate-100 bg-slate-50/70 hover:bg-white hover:border-slate-200 transition-all text-xs">
           <div class="flex items-center justify-between mb-1.5 font-mono">
-            <span class="font-bold text-slate-900">${inc.machineNo || 'General'} <span class="text-slate-400 text-[10px]">(${inc.area})</span></span>
+            <span class="font-bold text-slate-900">${esc(inc.machineNo || 'General')} <span class="text-slate-400 text-[10px]">(${esc(inc.area)})</span></span>
             <span class="text-[10px] font-bold ${isOpen ? 'text-amber-600 animate-pulse' : 'text-emerald-600'}">
               ${isOpen ? '● Active Outage' : '✓ Closed (' + dt + 'm)'}
             </span>
@@ -1570,8 +1575,8 @@
             <div class="h-3 rounded-full ${isOpen ? 'gantt-bar-extending' : ''}" style="width: ${widthPercent}%; background-color: ${color}"></div>
           </div>
           <div class="mt-1 flex items-center justify-between text-[10px] text-slate-500">
-            <span>${inc.issueDetails || 'Breakdown'}</span>
-            <span class="font-mono">${inc.issueDate || '2026-03'}</span>
+            <span>${esc(inc.issueDetails || 'Breakdown')}</span>
+            <span class="font-mono">${esc(inc.issueDate || '2026-03')}</span>
           </div>
         </div>
       `;
@@ -1592,7 +1597,7 @@
       return `
         <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col justify-between">
           <div class="flex items-center justify-between">
-            <span class="text-[10px] font-bold text-slate-500 truncate">${am.area}</span>
+            <span class="text-[10px] font-bold text-slate-500 truncate">${esc(am.area)}</span>
             <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border ${badgeCls} font-mono">${am.reliabilityScore}/100</span>
           </div>
           <div class="mt-2">
@@ -1661,7 +1666,7 @@
       if (data.anomalies.length > 0) {
         body.innerHTML = data.anomalies.map(a => `
           <div class="p-2 rounded bg-amber-50/80 border border-amber-200 mb-1.5">
-            <span class="font-bold text-amber-800 font-mono">${a.date}:</span>
+            <span class="font-bold text-amber-800 font-mono">${esc(a.date)}:</span>
             <span class="text-amber-700">${a.dtHours} hrs downtime surge (+${a.excess}m over 2-sigma threshold). Inspection recommended.</span>
           </div>
         `).join("");
@@ -1706,7 +1711,7 @@
     if (lastInc) {
       if (data.records.length > 0) {
         const first = data.records[0];
-        lastInc.innerHTML = `<i class="fa-regular fa-clock text-slate-500 mr-1"></i>Last Outage: ${first.machineNo || 'Machine'} (${first.area})`;
+        lastInc.innerHTML = `<i class="fa-regular fa-clock text-slate-500 mr-1"></i>Last Outage: ${esc(first.machineNo || 'Machine')} (${esc(first.area)})`;
       } else {
         lastInc.innerHTML = `<i class="fa-regular fa-clock text-slate-500 mr-1"></i>Last Outage: None`;
       }
@@ -1729,11 +1734,11 @@
       return `
         <div class="p-3.5 rounded-xl border border-slate-200 bg-white flex items-start gap-3 hover:border-slate-300 transition-all">
           <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${badgeCls}">
-            <i class="fa-solid ${item.icon} text-sm"></i>
+            <i class="fa-solid ${esc(item.icon)} text-sm"></i>
           </div>
           <div class="flex-1 min-w-0">
-            <h5 class="text-xs font-bold text-slate-900">${item.title}</h5>
-            <p class="text-xs text-slate-600 mt-0.5 leading-relaxed">${item.text}</p>
+            <h5 class="text-xs font-bold text-slate-900">${esc(item.title)}</h5>
+            <p class="text-xs text-slate-600 mt-0.5 leading-relaxed">${esc(item.text)}</p>
           </div>
         </div>
       `;
@@ -1753,14 +1758,14 @@
 
     tbody.innerHTML = data.top10Machines.map(m => {
       return `
-        <tr class="hover:bg-slate-50/80 transition-colors border-b border-slate-100 text-xs cursor-pointer" onclick="drillDownTo('machine', '${m.code}')">
+        <tr class="hover:bg-slate-50/80 transition-colors border-b border-slate-100 text-xs cursor-pointer" onclick="drillDownTo('machine', ${jsA(m.code)})">
           <td class="px-3 py-2.5 font-bold font-mono text-slate-900 whitespace-nowrap">
             <span class="inline-flex items-center justify-center w-5 h-5 rounded-full ${m.rank <= 3 ? 'bg-red-100 text-red-700 font-black' : 'bg-slate-100 text-slate-600'} text-[10px]">
               ${m.rank}
             </span>
-            <span class="ml-2 font-mono font-bold">${m.code}</span>
+            <span class="ml-2 font-mono font-bold">${esc(m.code)}</span>
           </td>
-          <td class="px-3 py-2.5 text-slate-700">${m.area}</td>
+          <td class="px-3 py-2.5 text-slate-700">${esc(m.area)}</td>
           <td class="px-3 py-2.5 text-right font-mono font-bold text-red-600">${m.hours}h</td>
           <td class="px-3 py-2.5 text-right font-mono text-slate-700">${m.sharePercent}%</td>
           <td class="px-3 py-2.5 text-center font-mono font-bold text-slate-800">${m.incidentCount}</td>
@@ -1798,7 +1803,7 @@
 
     container.innerHTML = chips.map((c, i) => `
       <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-mono border border-slate-200">
-        <span>${c.label}</span>
+        <span>${esc(c.label)}</span>
         <button type="button" onclick="window._removeFilterChip(${i})" class="text-slate-400 hover:text-red-600 font-bold ml-0.5">×</button>
       </span>
     `).join("");
@@ -1954,10 +1959,10 @@
       resultsContainer.innerHTML = filtered.map((c, idx) => `
         <div onclick="executeCommand(${idx})" class="px-4 py-2.5 flex items-center justify-between hover:bg-slate-100 cursor-pointer rounded-lg transition-colors group">
           <div class="flex items-center gap-3">
-            <i class="fa-solid ${c.icon} text-slate-400 group-hover:text-red-600 text-sm"></i>
+            <i class="fa-solid ${esc(c.icon)} text-slate-400 group-hover:text-red-600 text-sm"></i>
             <div>
-              <span class="text-xs font-bold text-slate-800 block">${c.title}</span>
-              <span class="text-[10px] text-slate-400">${c.category}</span>
+              <span class="text-xs font-bold text-slate-800 block">${esc(c.title)}</span>
+              <span class="text-[10px] text-slate-400">${esc(c.category)}</span>
             </div>
           </div>
           <span class="text-[10px] font-mono text-slate-400">↵ Select</span>

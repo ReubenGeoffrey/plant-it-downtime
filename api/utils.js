@@ -1,16 +1,47 @@
 const crypto = require('crypto');
 
 const SUPABASE_URL = process.env.SUPABASE_URL || 'https://mrzlgrkkqdijoruchpgb.supabase.co';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1yemxncmtrcWRpam9ydWNocGdiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTA5NzUwOTksImV4cCI6MjEwNjU1MTA5OX0.3gPv_cHRDCOgfC27XLIGaiTtH9p7QctqBedZz2zXdwM';
-if (!process.env.JWT_SECRET) {
-  console.warn('[Security Warning] process.env.JWT_SECRET is not configured! Please set JWT_SECRET in production.');
+const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || '';
+
+function dbHeaders(extra = {}) {
+  const h = { apikey: SUPABASE_KEY, ...extra };
+  if (!String(SUPABASE_KEY).startsWith('sb_')) {
+    h.Authorization = `Bearer ${SUPABASE_KEY}`;
+  }
+  return h;
 }
-const JWT_SECRET = process.env.JWT_SECRET || 'yokohama-plant-it-secure-token-2026';
+
+function requireDb(res) {
+  if (SUPABASE_KEY) return true;
+  res.status(503).json({ error: 'Server database credentials are not configured' });
+  return false;
+}
+
+const JWT_FROM_ENV = !!process.env.JWT_SECRET;
+if (!JWT_FROM_ENV) {
+  console.warn('[Security Warning] process.env.JWT_SECRET is not configured! Using ephemeral per-process secret.');
+}
+const JWT_SECRET = process.env.JWT_SECRET || crypto.randomBytes(48).toString('hex');
+
+const VALID_ROLES = ['ADMIN', 'SUPERVISOR', 'OPERATOR'];
 
 function setCorsHeaders(res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  if (process.env.ALLOWED_ORIGIN) {
+    res.setHeader('Access-Control-Allow-Origin', process.env.ALLOWED_ORIGIN);
+    res.setHeader('Vary', 'Origin');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+}
+
+function getClientIp(req) {
+  const headers = (req && req.headers) || {};
+  const realIp = headers['x-real-ip'];
+  if (realIp) return String(realIp).trim();
+  const forwarded = headers['x-forwarded-for'];
+  if (forwarded) return String(forwarded).split(',')[0].trim();
+  return (req && req.socket && req.socket.remoteAddress) || '0.0.0.0';
 }
 
 function sha256(text) {
@@ -19,22 +50,32 @@ function sha256(text) {
 
 function generateToken(payload) {
   const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
-  const exp = Math.floor(Date.now() / 1000) + (24 * 60 * 60); // 24 hours
+  const exp = Math.floor(Date.now() / 1000) + (8 * 60 * 60); // 8 hours
   const body = Buffer.from(JSON.stringify({ ...payload, exp })).toString('base64url');
   const signature = crypto.createHmac('sha256', JWT_SECRET).update(`${header}.${body}`).digest('base64url');
   return `${header}.${body}.${signature}`;
 }
 
 function verifyToken(token) {
-  if (!token) return null;
+  if (!token || typeof token !== 'string') return null;
   const parts = token.split('.');
   if (parts.length !== 3) return null;
   const [header, body, signature] = parts;
+  try {
+    const parsedHeader = JSON.parse(Buffer.from(header, 'base64url').toString('utf8'));
+    if (!parsedHeader || parsedHeader.alg !== 'HS256') return null;
+  } catch (e) {
+    return null;
+  }
   const expectedSig = crypto.createHmac('sha256', JWT_SECRET).update(`${header}.${body}`).digest('base64url');
-  if (signature !== expectedSig) return null;
+  const sigBuf = Buffer.from(signature, 'utf8');
+  const expBuf = Buffer.from(expectedSig, 'utf8');
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) return null;
   try {
     const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+    if (!payload || typeof payload !== 'object') return null;
     if (payload.exp && payload.exp < Math.floor(Date.now() / 1000)) return null;
+    if (!VALID_ROLES.includes(String(payload.role || '').toUpperCase())) return null;
     return payload;
   } catch (e) {
     return null;
@@ -346,6 +387,43 @@ function validateIncident(data) {
     return { isValid: false, errors: ['Request body must be a valid JSON object'] };
   }
 
+  // Incident ID format & reserved ID guard
+  if (data.id !== undefined && data.id !== null && String(data.id).trim() !== '') {
+    const idStr = String(data.id).trim();
+    if (idStr.toUpperCase() === 'SYS_CONFIG_MASTER_DATA') {
+      errors.push('Reserved ID.');
+    } else if (!/^[A-Za-z0-9_.:-]{1,64}$/.test(idStr)) {
+      errors.push('Incident ID contains invalid characters or exceeds 64 characters.');
+    }
+  }
+
+  // Length caps on text fields
+  const longTextFields = [
+    { field: 'issueDetails', name: 'Issue Details', max: 5000 },
+    { field: 'actionPlan', name: 'Action Plan', max: 5000 },
+    { field: 'remarks', name: 'Remarks', max: 5000 }
+  ];
+  longTextFields.forEach(({ field, name, max }) => {
+    if (data[field] !== undefined && data[field] !== null && String(data[field]).length > max) {
+      errors.push(`${name} exceeds maximum length of ${max} characters.`);
+    }
+  });
+
+  const shortTextFields = [
+    { field: 'area', name: 'Area / Plant', max: 500 },
+    { field: 'machineNo', name: 'Machine Code', max: 500 },
+    { field: 'nature', name: 'Nature of Issue', max: 500 },
+    { field: 'category', name: 'Category', max: 500 },
+    { field: 'solvedBy', name: 'Responsible Person', max: 500 },
+    { field: 'process', name: 'Process', max: 500 },
+    { field: 'responsibility', name: 'Responsibility', max: 500 }
+  ];
+  shortTextFields.forEach(({ field, name, max }) => {
+    if (data[field] !== undefined && data[field] !== null && String(data[field]).length > max) {
+      errors.push(`${name} exceeds maximum length of ${max} characters.`);
+    }
+  });
+
   // Required string fields (cannot be whitespace-only)
   const requiredFields = [
     { field: 'issueDate', name: 'Issue Date' },
@@ -423,7 +501,12 @@ function validateIncident(data) {
 module.exports = {
   SUPABASE_URL,
   SUPABASE_KEY,
+  SUPABASE_ANON_KEY,
+  JWT_FROM_ENV,
+  dbHeaders,
+  requireDb,
   setCorsHeaders,
+  getClientIp,
   sha256,
   generateToken,
   verifyToken,

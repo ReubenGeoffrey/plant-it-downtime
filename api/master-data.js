@@ -1,6 +1,7 @@
 const {
   SUPABASE_URL,
-  SUPABASE_KEY,
+  dbHeaders,
+  requireDb,
   setCorsHeaders,
   requireAuth
 } = require('./utils');
@@ -36,6 +37,38 @@ let currentMasterData = {
   updatedAt: new Date().toISOString()
 };
 
+function sanitizeStringList(list) {
+  if (!Array.isArray(list)) return null;
+  const cleaned = [];
+  for (const item of list) {
+    if (typeof item !== 'string') continue;
+    const trimmed = item.trim();
+    if (trimmed.length === 0 || trimmed.length > 100) continue;
+    cleaned.push(trimmed);
+    if (cleaned.length >= 500) break;
+  }
+  return cleaned;
+}
+
+function sanitizeMachinesList(list) {
+  if (!Array.isArray(list)) return null;
+  const cleaned = [];
+  for (const m of list) {
+    if (!m || typeof m !== 'object' || typeof m.code !== 'string') continue;
+    const code = m.code.trim();
+    if (code.length === 0 || code.length > 64) continue;
+    const name = typeof m.name === 'string' ? m.name.trim().slice(0, 200) : '';
+    const area = typeof m.area === 'string' ? m.area.trim().slice(0, 200) : '';
+    const process = typeof m.process === 'string' ? m.process.trim().slice(0, 200) : '';
+    const critical = typeof m.critical === 'boolean'
+      ? m.critical
+      : (String(m.critical || 'No').trim() === 'Yes' ? 'Yes' : 'No');
+    cleaned.push({ code, name, area, process, critical });
+    if (cleaned.length >= 2000) break;
+  }
+  return cleaned;
+}
+
 module.exports = async function handler(req, res) {
   setCorsHeaders(res);
   if (req.method === 'OPTIONS') {
@@ -46,11 +79,12 @@ module.exports = async function handler(req, res) {
   if (req.method === 'GET') {
     const user = requireAuth(req, res);
     if (!user) return; // 401 sent if not authenticated
+    if (!requireDb(res)) return;
 
     try {
       const sRes = await fetch(`${SUPABASE_URL}/rest/v1/incidents?id=eq.SYS_CONFIG_MASTER_DATA&select=issue_details`, {
         method: 'GET',
-        headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
+        headers: dbHeaders()
       });
       if (sRes.ok) {
         const rows = await sRes.json();
@@ -63,7 +97,7 @@ module.exports = async function handler(req, res) {
         }
       }
     } catch (e) {
-      console.warn('Failed to fetch master data from Supabase, falling back to cache:', e);
+      console.error('[MasterData] Failed to fetch master data from Supabase:', e);
     }
 
     return res.status(200).json(currentMasterData);
@@ -73,15 +107,24 @@ module.exports = async function handler(req, res) {
   if (req.method === 'PUT') {
     const admin = requireAuth(req, res, ['ADMIN']);
     if (!admin) return; // 401/403 sent
+    if (!requireDb(res)) return;
 
     const body = req.body || {};
-    if (Array.isArray(body.machines)) currentMasterData.machines = body.machines;
-    if (Array.isArray(body.areas) && body.areas.length > 0) currentMasterData.areas = body.areas;
-    if (Array.isArray(body.processes)) currentMasterData.processes = body.processes;
-    if (Array.isArray(body.categories) && body.categories.length > 0) currentMasterData.categories = body.categories;
-    if (Array.isArray(body.natures) && body.natures.length > 0) currentMasterData.natures = body.natures;
-    if (Array.isArray(body.responsibilities) && body.responsibilities.length > 0) currentMasterData.responsibilities = body.responsibilities;
-    if (Array.isArray(body.technicians) && body.technicians.length > 0) currentMasterData.technicians = body.technicians;
+    const sanitizedMachines = sanitizeMachinesList(body.machines);
+    const sanitizedAreas = sanitizeStringList(body.areas);
+    const sanitizedProcesses = sanitizeStringList(body.processes);
+    const sanitizedCategories = sanitizeStringList(body.categories);
+    const sanitizedNatures = sanitizeStringList(body.natures);
+    const sanitizedResponsibilities = sanitizeStringList(body.responsibilities);
+    const sanitizedTechnicians = sanitizeStringList(body.technicians);
+
+    if (sanitizedMachines) currentMasterData.machines = sanitizedMachines;
+    if (sanitizedAreas && sanitizedAreas.length > 0) currentMasterData.areas = sanitizedAreas;
+    if (sanitizedProcesses) currentMasterData.processes = sanitizedProcesses;
+    if (sanitizedCategories && sanitizedCategories.length > 0) currentMasterData.categories = sanitizedCategories;
+    if (sanitizedNatures && sanitizedNatures.length > 0) currentMasterData.natures = sanitizedNatures;
+    if (sanitizedResponsibilities && sanitizedResponsibilities.length > 0) currentMasterData.responsibilities = sanitizedResponsibilities;
+    if (sanitizedTechnicians && sanitizedTechnicians.length > 0) currentMasterData.technicians = sanitizedTechnicians;
     currentMasterData.updatedAt = new Date().toISOString();
 
     try {
@@ -107,21 +150,21 @@ module.exports = async function handler(req, res) {
 
       const uRes = await fetch(`${SUPABASE_URL}/rest/v1/incidents`, {
         method: 'POST',
-        headers: {
-          'apikey': SUPABASE_KEY,
-          'Authorization': `Bearer ${SUPABASE_KEY}`,
+        headers: dbHeaders({
           'Content-Type': 'application/json',
           'Prefer': 'resolution=merge-duplicates'
-        },
+        }),
         body: JSON.stringify(payload)
       });
 
       if (!uRes.ok) {
-        const errText = await uRes.text();
-        console.error('Supabase master data save error:', errText);
+        const errText = await uRes.text().catch(() => '');
+        console.error('[MasterData] Supabase save error:', uRes.status, errText);
+        return res.status(500).json({ error: 'Failed to save master data configuration' });
       }
     } catch (err) {
-      console.error('Supabase master data network error:', err);
+      console.error('[MasterData] Supabase network error:', err);
+      return res.status(500).json({ error: 'Failed to save master data configuration' });
     }
 
     return res.status(200).json({

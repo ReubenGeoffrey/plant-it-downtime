@@ -82,7 +82,7 @@ console.log('▶ [Test 9] SYS_CONFIG_MASTER_DATA excluded from incident logs & K
 const kpiJs = fs.readFileSync('api/kpi.js', 'utf8');
 assert.ok(incidentsJs.includes('id=neq.SYS_CONFIG_MASTER_DATA'), 'api/incidents.js must query id=neq.SYS_CONFIG_MASTER_DATA');
 assert.ok(kpiJs.includes('id=neq.SYS_CONFIG_MASTER_DATA'), 'api/kpi.js must query id=neq.SYS_CONFIG_MASTER_DATA');
-assert.ok(supabaseClientJs.includes('id=neq.SYS_CONFIG_MASTER_DATA'), 'supabase-client.js must query id=neq.SYS_CONFIG_MASTER_DATA');
+assert.ok(supabaseClientJs.includes("r.id !== 'SYS_CONFIG_MASTER_DATA'"), 'supabase-client.js must exclude SYS_CONFIG_MASTER_DATA from client incident lists');
 console.log('  ✔ SYS_CONFIG_MASTER_DATA strictly filtered out from incident tables and KPI calculations');
 console.log('✅ TEST 9 PASSED\n');
 

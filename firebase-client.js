@@ -261,93 +261,18 @@
   }
 
   // --------------------------------------------------------------------------
-  // 4. Firestore User Accounts & Auth
+  // 4. Firestore User Accounts & Auth (Disabled — Server /api/auth Only)
   // --------------------------------------------------------------------------
   async function authenticateUserWithFirebase(username, password) {
-    if (!isFirebaseActive()) return { user: null, connected: false };
-    const cleanUser = String(username || '').trim().toLowerCase();
-    const rawPass = String(password || '').trim();
-
-    try {
-      // 1. Query user_accounts collection in Firestore
-      const snap = await _firestore.collection('user_accounts')
-        .where('username', '==', cleanUser)
-        .limit(1)
-        .get();
-
-      if (!snap.empty) {
-        const u = snap.docs[0].data();
-        let isMatch = false;
-
-        if (typeof sha256 === 'function') {
-          const pHash = await sha256(rawPass);
-          if (u.password_hash && u.password_hash.toLowerCase() === pHash.toLowerCase()) {
-            isMatch = true;
-          }
-        }
-
-        if (!isMatch && u.plain_password && u.plain_password === rawPass) {
-          isMatch = true;
-        }
-
-        if (isMatch) {
-          const roleUpper = String(u.role || 'OPERATOR').toUpperCase();
-          const dName = u.display_name || (roleUpper === 'OPERATOR' ? 'Plant Operator' : (roleUpper === 'SUPERVISOR' ? 'Production Supervisor' : 'Plant IT Admin'));
-          return {
-            connected: true,
-            user: {
-              id: snap.docs[0].id,
-              username: u.username,
-              role: roleUpper,
-              displayName: dName,
-              canExport: u.can_export !== false,
-              canManageSettings: u.can_manage_settings === true,
-              themeColor: u.theme_color || 'red',
-              allowedTabs: roleUpper === 'OPERATOR' ? ['entry'] : (roleUpper === 'SUPERVISOR' ? ['entry', 'kpi', 'logs', 'all'] : ['entry', 'kpi', 'logs', 'all', 'settings'])
-            }
-          };
-        }
-      }
-    } catch (err) {
-      console.warn('[Firebase] Auth check notice:', err.message);
-    }
-
-    return { user: null, connected: false };
+    return { user: null, connected: false, error: 'Client-side authentication is disabled. Use /api/auth.' };
   }
 
   async function fetchFirebaseUserAccounts() {
-    if (!isFirebaseActive()) return null;
-    try {
-      const snap = await _firestore.collection('user_accounts').get();
-      if (!snap.empty) {
-        return snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-      }
-      return [];
-    } catch (e) {
-      return null;
-    }
+    return null;
   }
 
   async function updateFirebaseUserAccount(role, username, displayName, newPassword) {
-    if (!isFirebaseActive() || !role) return false;
-    try {
-      const cleanUser = String(username || '').toLowerCase().trim();
-      const roleUpper = String(role).toUpperCase().trim();
-      const pHash = (newPassword && typeof sha256 === 'function') ? await sha256(newPassword) : null;
-
-      const payload = {
-        username: cleanUser,
-        role: roleUpper,
-        display_name: displayName,
-        updated_at: new Date().toISOString()
-      };
-      if (pHash) payload.password_hash = pHash;
-
-      await _firestore.collection('user_accounts').doc(roleUpper.toLowerCase()).set(payload, { merge: true });
-      return true;
-    } catch (e) {
-      return false;
-    }
+    return { success: false, error: 'Disabled' };
   }
 
   // --------------------------------------------------------------------------

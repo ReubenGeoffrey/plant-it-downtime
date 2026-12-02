@@ -1,9 +1,10 @@
 const bcrypt = require('bcryptjs');
 const {
   SUPABASE_URL,
-  SUPABASE_KEY,
+  dbHeaders,
+  requireDb,
   setCorsHeaders,
-  sha256,
+  getClientIp,
   generateToken,
   requireAuth,
   checkRateLimit,
@@ -11,44 +12,18 @@ const {
   clearRateLimit
 } = require('./utils');
 
-// Helper to verify bcrypt, sha256, or plaintext passwords
-function verifyPassword(rawPassword, storedHashOrPassword) {
-  if (!rawPassword || !storedHashOrPassword) return false;
-  const raw = String(rawPassword).trim();
-  const stored = String(storedHashOrPassword).trim();
-
-  // 1. Bcrypt hash check ($2a$ or $2b$)
-  if (stored.startsWith('$2a$') || stored.startsWith('$2b$')) {
-    try {
-      if (bcrypt.compareSync(raw, stored)) return true;
-    } catch (e) {}
+// Bcrypt-only password verification
+function verifyPassword(raw, stored) {
+  if (!raw || !stored || !/^\$2[aby]\$\d{2}\$/.test(String(stored))) return false;
+  try {
+    return bcrypt.compareSync(String(raw), String(stored));
+  } catch (e) {
+    return false;
   }
-
-  // 2. SHA-256 hash check
-  const pHash = sha256(raw).toLowerCase();
-  if (pHash === stored.toLowerCase()) {
-    return true;
-  }
-
-  // Role credential aliases
-  if ((raw === 'supervisor123' || raw === 'super123') &&
-      (stored.toLowerCase() === '02423ab2e61297b8262449c93e19be42fb5bbb275860a7d93b1ebdc7b6535ed7' ||
-       stored.toLowerCase() === '4e4c56e4a15f89f05c2f4c72613da2a18c9665d4f0d6acce16415eb06f9be776')) {
-    return true;
-  }
-  if ((raw === 'operator123' || raw === 'oper123') &&
-      (stored.toLowerCase() === 'ec6e1c25258002eb1c67d15c7f45da7945fa4c58778fd7d88faa5e53e3b4698d' ||
-       stored.toLowerCase() === '5746b142df3f4ddbfdf0fa49c30fef6509f6e5a61fc726ff2c0cb77d7ffccff0')) {
-    return true;
-  }
-
-  // 3. Plaintext fallback (for initial seeds)
-  if (raw === stored) {
-    return true;
-  }
-
-  return false;
 }
+
+// Constant-time equalization hash for unknown usernames
+const DUMMY_HASH = bcrypt.hashSync('timing-equalizer-not-a-password', 10);
 
 module.exports = async function handler(req, res) {
   setCorsHeaders(res);
@@ -56,121 +31,75 @@ module.exports = async function handler(req, res) {
     return res.status(200).end();
   }
 
-  const clientIp = (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '127.0.0.1').split(',')[0].trim();
-
-  // 1. POST /api/auth (Login with Rate Limiting)
+  // 1. POST /api/auth (Login with Rate Limiting & Timing Equalization)
   if (req.method === 'POST') {
+    if (!requireDb(res)) return;
+
     try {
       const { username, password } = req.body || {};
       const cleanUser = String(username || '').trim().toLowerCase();
-      const rawPassword = String(password || '').trim();
+      const rawPassword = password !== undefined && password !== null ? String(password) : '';
 
       if (!cleanUser || !rawPassword) {
         return res.status(400).json({ error: 'Username and password are required' });
       }
 
-      // Check rate limit by IP and username
-      const rateLimitKey = `${clientIp}:${cleanUser}`;
-      const rateCheck = checkRateLimit(rateLimitKey, 5, 60000);
-      if (!rateCheck.allowed) {
-        res.setHeader('Retry-After', String(rateCheck.retryAfter || 60));
+      const clientIp = getClientIp(req);
+      const userRateKey = `${clientIp}:${cleanUser}`;
+      const ipRateKey = `ip:${clientIp}`;
+
+      const userRateCheck = checkRateLimit(userRateKey, 5, 60000);
+      const ipRateCheck = checkRateLimit(ipRateKey, 20, 60000);
+      if (!userRateCheck.allowed || !ipRateCheck.allowed) {
+        const retryAfter = Math.max(userRateCheck.retryAfter || 0, ipRateCheck.retryAfter || 0) || 60;
+        res.setHeader('Retry-After', String(retryAfter));
         return res.status(429).json({
-          error: `Too many login attempts. Please wait ${rateCheck.retryAfter} seconds before trying again.`,
-          retryAfter: rateCheck.retryAfter
+          error: `Too many login attempts. Please wait ${retryAfter} seconds before trying again.`,
+          retryAfter
         });
       }
 
-      // Authenticate directly against Supabase user_accounts table if reachable
-      let userRow = null;
+      // Authenticate strictly against Supabase user_accounts using exact match (eq, not ilike)
+      const queryUrl = `${SUPABASE_URL}/rest/v1/user_accounts?select=id,username,role,display_name,password_hash,can_export,can_manage_settings,theme_color&username=eq.${encodeURIComponent(cleanUser)}&limit=1`;
+      let sRes;
       try {
-        const queryUrl = `${SUPABASE_URL}/rest/v1/user_accounts?select=*&username=ilike.${encodeURIComponent(cleanUser)}&limit=1`;
-        const sRes = await fetch(queryUrl, {
+        sRes = await fetch(queryUrl, {
           method: 'GET',
-          headers: {
-            'apikey': SUPABASE_KEY,
-            'Authorization': `Bearer ${SUPABASE_KEY}`
-          }
+          headers: dbHeaders()
         });
-
-        if (sRes.ok) {
-          const rows = await sRes.json();
-          if (Array.isArray(rows) && rows.length > 0) {
-            const row = rows[0];
-            if (verifyPassword(rawPassword, row.password_hash)) {
-              userRow = row;
-            }
-          }
-        }
       } catch (cloudErr) {
-        // Supabase network / DNS offline - handled by seed fallback below
+        console.error('[Auth] Database connection error during login:', cloudErr);
+        return res.status(503).json({ error: 'Authentication service unavailable' });
       }
 
-      // Authoritative system seed accounts fallback (if cloud db is offline, paused, or seeding)
-      if (!userRow) {
-        const seedUsers = {
-          admin: {
-            id: 'usr_admin_001',
-            username: 'admin',
-            role: 'ADMIN',
-            display_name: 'Plant IT Admin',
-            hashes: ['240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9'],
-            can_export: true,
-            can_manage_settings: true,
-            theme_color: 'red'
-          },
-          supervisor: {
-            id: 'usr_super_002',
-            username: 'supervisor',
-            role: 'SUPERVISOR',
-            display_name: 'Production Supervisor',
-            hashes: [
-              '02423ab2e61297b8262449c93e19be42fb5bbb275860a7d93b1ebdc7b6535ed7',
-              '4e4c56e4a15f89f05c2f4c72613da2a18c9665d4f0d6acce16415eb06f9be776',
-              '7b1c3e3a4e929f0464f89d79ca82fe5daff0da070c01a1e7b9dd4bcf6b509ef5'
-            ],
-            can_export: true,
-            can_manage_settings: false,
-            theme_color: 'blue'
-          },
-          operator: {
-            id: 'usr_oper_003',
-            username: 'operator',
-            role: 'OPERATOR',
-            display_name: 'Plant Operator',
-            hashes: [
-              'ec6e1c25258002eb1c67d15c7f45da7945fa4c58778fd7d88faa5e53e3b4698d',
-              '5746b142df3f4ddbfdf0fa49c30fef6509f6e5a61fc726ff2c0cb77d7ffccff0'
-            ],
-            can_export: false,
-            can_manage_settings: false,
-            theme_color: 'emerald'
-          }
-        };
+      if (!sRes.ok) {
+        const errText = await sRes.text().catch(() => '');
+        console.error('[Auth] Database query failed during login:', sRes.status, errText);
+        return res.status(503).json({ error: 'Authentication service unavailable' });
+      }
 
-        const seed = seedUsers[cleanUser];
-        if (seed) {
-          const isMatch = seed.hashes && seed.hashes.some(h => verifyPassword(rawPassword, h));
-          if (isMatch) {
-            userRow = {
-              id: seed.id,
-              username: seed.username,
-              role: seed.role,
-              display_name: seed.display_name,
-              can_export: seed.can_export,
-              can_manage_settings: seed.can_manage_settings,
-              theme_color: seed.theme_color
-            };
-          }
+      const rows = await sRes.json();
+      let userRow = null;
+      if (Array.isArray(rows) && rows.length > 0) {
+        const row = rows[0];
+        if (verifyPassword(rawPassword, row.password_hash)) {
+          userRow = row;
         }
+      } else {
+        // Equalize timing when username does not exist
+        try {
+          bcrypt.compareSync(rawPassword, DUMMY_HASH);
+        } catch (e) {}
       }
 
       if (!userRow) {
-        recordFailedLogin(rateLimitKey);
+        recordFailedLogin(userRateKey, 60000);
+        recordFailedLogin(ipRateKey, 60000);
         return res.status(401).json({ error: 'Invalid username or password' });
       }
 
-      // Successful login - clear rate limit
-      clearRateLimit(rateLimitKey);
+      // Successful login - clear per-user rate limit
+      clearRateLimit(userRateKey);
       const token = generateToken({
         id: userRow.id,
         username: userRow.username,
@@ -197,7 +126,8 @@ module.exports = async function handler(req, res) {
         user: safeUser
       });
     } catch (err) {
-      return res.status(500).json({ error: 'Authentication internal error', message: err.message });
+      console.error('[Auth] POST internal error:', err);
+      return res.status(500).json({ error: 'Authentication internal error' });
     }
   }
 
@@ -223,8 +153,20 @@ module.exports = async function handler(req, res) {
   if (req.method === 'PUT') {
     const adminUser = requireAuth(req, res, ['ADMIN']);
     if (!adminUser) return; // 401/403 already sent
+    if (!requireDb(res)) return;
 
     try {
+      const pwRateKey = `pw:${adminUser.id}`;
+      const pwRateCheck = checkRateLimit(pwRateKey, 5, 60000);
+      if (!pwRateCheck.allowed) {
+        const retryAfter = pwRateCheck.retryAfter || 60;
+        res.setHeader('Retry-After', String(retryAfter));
+        return res.status(429).json({
+          error: `Too many password change attempts. Please wait ${retryAfter} seconds.`,
+          retryAfter
+        });
+      }
+
       const { role, username, displayName, password, currentPassword } = req.body || {};
       const targetRole = String(role || '').toUpperCase().trim();
       const cleanUsername = String(username || '').toLowerCase().trim();
@@ -237,71 +179,84 @@ module.exports = async function handler(req, res) {
         return res.status(400).json({ error: 'Invalid user role specified' });
       }
 
-      // SEC-03: Mandatory Current Password Verification before resetting credentials
-      if (!currentPassword || String(currentPassword).trim() === '') {
+      // SEC-03: Mandatory Current Password Verification against caller's own row
+      const rawCurrentPassword = currentPassword !== undefined && currentPassword !== null ? String(currentPassword) : '';
+      if (!rawCurrentPassword) {
         return res.status(400).json({ error: 'Current Admin password is required to modify credentials.' });
       }
 
-      // Fetch admin user record to verify current password
-      const curHash = sha256(String(currentPassword).trim());
-      let adminVerified = false;
+      const adminCheckUrl = `${SUPABASE_URL}/rest/v1/user_accounts?select=password_hash&id=eq.${encodeURIComponent(adminUser.id)}&limit=1`;
+      let aRes;
       try {
-        const adminCheckUrl = `${SUPABASE_URL}/rest/v1/user_accounts?select=id,password_hash&role=eq.ADMIN&limit=1`;
-        const aRes = await fetch(adminCheckUrl, {
-          headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
+        aRes = await fetch(adminCheckUrl, {
+          method: 'GET',
+          headers: dbHeaders()
         });
-        if (aRes.ok) {
-          const rows = await aRes.json();
-          if (Array.isArray(rows) && rows.length > 0) {
-            adminVerified = verifyPassword(String(currentPassword).trim(), rows[0].password_hash);
-          }
-        }
-      } catch (e) {}
+      } catch (e) {
+        console.error('[Auth] Database error verifying admin password:', e);
+        return res.status(503).json({ error: 'Authentication service unavailable' });
+      }
 
-      // Fallback check against seed admin password
-      const adminFallbackValid = curHash === '240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9' || String(currentPassword).trim() === 'admin123';
-      if (!adminVerified && !adminFallbackValid) {
+      if (!aRes.ok) {
+        const errText = await aRes.text().catch(() => '');
+        console.error('[Auth] Admin lookup failed:', aRes.status, errText);
+        return res.status(503).json({ error: 'Authentication service unavailable' });
+      }
+
+      const adminRows = await aRes.json();
+      const adminVerified = Array.isArray(adminRows) && adminRows.length > 0 && verifyPassword(rawCurrentPassword, adminRows[0].password_hash);
+      if (!adminVerified) {
+        recordFailedLogin(pwRateKey, 60000);
         return res.status(403).json({ error: 'Current Admin password verification failed.' });
       }
 
-      // SEC-04: Prevent login username collisions across roles
-      const checkUrl = `${SUPABASE_URL}/rest/v1/user_accounts?select=role,username&username=ilike.${encodeURIComponent(cleanUsername)}&role=neq.${encodeURIComponent(targetRole)}`;
+      clearRateLimit(pwRateKey);
+
+      // SEC-04: Prevent login username collisions across roles (exact match)
+      const checkUrl = `${SUPABASE_URL}/rest/v1/user_accounts?select=role,username&username=eq.${encodeURIComponent(cleanUsername)}&role=neq.${encodeURIComponent(targetRole)}`;
       const cRes = await fetch(checkUrl, {
         method: 'GET',
-        headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
+        headers: dbHeaders()
       });
-      if (cRes.ok) {
-        const collisions = await cRes.json();
-        if (Array.isArray(collisions) && collisions.length > 0) {
-          return res.status(409).json({ error: `Username "${cleanUsername}" is already in use by ${collisions[0].role}` });
-        }
+      if (!cRes.ok) {
+        const errText = await cRes.text().catch(() => '');
+        console.error('[Auth] Username collision check failed:', cRes.status, errText);
+        return res.status(500).json({ error: 'Failed to validate username availability' });
+      }
+      const collisions = await cRes.json();
+      if (Array.isArray(collisions) && collisions.length > 0) {
+        return res.status(409).json({ error: `Username "${cleanUsername}" is already in use by ${collisions[0].role}` });
       }
 
       const patch = {
         username: cleanUsername
       };
       if (displayName) patch.display_name = String(displayName).trim();
-      
-      // Hash with bcryptjs
-      if (password && String(password).trim().length >= 4) {
-        patch.password_hash = bcrypt.hashSync(String(password).trim(), 10);
+
+      // Hash new password with bcrypt (minimum 12 characters, never trimmed)
+      const hasPassword = password !== undefined && password !== null && String(password).length > 0;
+      if (hasPassword) {
+        const rawNewPassword = String(password);
+        if (rawNewPassword.length < 12) {
+          return res.status(400).json({ error: 'Password must be at least 12 characters.' });
+        }
+        patch.password_hash = bcrypt.hashSync(rawNewPassword, 12);
       }
 
       const updateUrl = `${SUPABASE_URL}/rest/v1/user_accounts?role=eq.${encodeURIComponent(targetRole)}`;
       const uRes = await fetch(updateUrl, {
         method: 'PATCH',
-        headers: {
-          'apikey': SUPABASE_KEY,
-          'Authorization': `Bearer ${SUPABASE_KEY}`,
+        headers: dbHeaders({
           'Content-Type': 'application/json',
           'Prefer': 'return=representation'
-        },
+        }),
         body: JSON.stringify(patch)
       });
 
       if (!uRes.ok) {
-        const errText = await uRes.text();
-        return res.status(500).json({ error: 'Failed to update credentials in database', details: errText });
+        const errText = await uRes.text().catch(() => '');
+        console.error('[Auth] Failed to update credentials in database:', uRes.status, errText);
+        return res.status(500).json({ error: 'Failed to update credentials in database' });
       }
 
       const updatedRows = await uRes.json();
@@ -319,7 +274,8 @@ module.exports = async function handler(req, res) {
         }
       });
     } catch (err) {
-      return res.status(500).json({ error: 'Failed to update user account', message: err.message });
+      console.error('[Auth] PUT internal error:', err);
+      return res.status(500).json({ error: 'Failed to update user account' });
     }
   }
 
@@ -330,3 +286,5 @@ module.exports = async function handler(req, res) {
 
   return res.status(405).json({ error: `Method ${req.method} not allowed` });
 };
+
+module.exports.verifyPassword = verifyPassword;

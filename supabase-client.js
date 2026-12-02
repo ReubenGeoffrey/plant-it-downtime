@@ -1,11 +1,7 @@
 // ============================================================================
-// YOKOHAMA MES PORTAL - SECURE API & SUPABASE CLIENT DATA LAYER (v3.0)
-// Production Hardened: Server-Mediated RBAC, JWT Tokens, Zero Secret Leakage
+// YOKOHAMA MES PORTAL - SECURE API CLIENT DATA LAYER (v3.4)
+// Production Hardened: Server-Only DB Access, sessionStorage Tokens, Zero Secrets
 // ============================================================================
-
-const SUPABASE_URL = 'https://mrzlgrkkqdijoruchpgb.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1yemxncmtrcWRpam9ydWNocGdiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTA5NzUwOTksImV4cCI6MjEwNjU1MTA5OX0.3gPv_cHRDCOgfC27XLIGaiTtH9p7QctqBedZz2zXdwM';
-const REST_BASE = `${SUPABASE_URL}/rest/v1`;
 
 // ----------------------------------------------------------------------------
 // Runtime Environment Detection (Local Dev vs Vercel Cloud Production)
@@ -19,9 +15,10 @@ function getRuntimeEnvironment() {
                   host === '0.0.0.0' ||
                   proto === 'file:' ||
                   typeof window.__TAURI__ !== 'undefined';
+  const isOnline = proto === 'http:' || proto === 'https:';
   return {
     isLocal: isLocal,
-    isOnline: !isLocal,
+    isOnline: isOnline,
     name: isLocal ? 'local' : 'vercel-cloud',
     label: isLocal ? `Local Dev (${window.location.port || '8080'})` : 'Vercel Cloud (Live)',
     host: host
@@ -32,242 +29,69 @@ window.isLocalEnvironment = function() { return getRuntimeEnvironment().isLocal;
 
 function getSessionToken() {
   if (typeof window === 'undefined') return '';
-  return window.sessionStorage?.getItem('YOKOHAMA_SESSION_TOKEN') ||
-         window.localStorage?.getItem('YOKOHAMA_SESSION_TOKEN') || '';
+  try {
+    return window.sessionStorage?.getItem('YOKOHAMA_SESSION_TOKEN') || '';
+  } catch (e) {
+    return '';
+  }
 }
 
 function setSessionToken(token) {
   if (typeof window === 'undefined') return;
-  if (token) {
-    window.sessionStorage?.setItem('YOKOHAMA_SESSION_TOKEN', token);
-    window.localStorage?.setItem('YOKOHAMA_SESSION_TOKEN', token);
-  } else {
-    window.sessionStorage?.removeItem('YOKOHAMA_SESSION_TOKEN');
+  try {
     window.localStorage?.removeItem('YOKOHAMA_SESSION_TOKEN');
-  }
-}
-
-// ----------------------------------------------------------------------------
-// SHA-256 Web Crypto
-// ----------------------------------------------------------------------------
-async function sha256(message) {
-  if (typeof window !== 'undefined' && window.crypto && window.crypto.subtle) {
-    try {
-      const msgBuffer = new TextEncoder().encode(message);
-      const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
-      const hashArray = Array.from(new Uint8Array(hashBuffer));
-      return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-    } catch (e) {
-      console.warn('[Security] Web Crypto SHA-256 failed:', e);
+  } catch (e) {}
+  try {
+    if (token) {
+      window.sessionStorage?.setItem('YOKOHAMA_SESSION_TOKEN', token);
+    } else {
+      window.sessionStorage?.removeItem('YOKOHAMA_SESSION_TOKEN');
     }
-  }
-  return String(message || '');
-}
-window.sha256 = sha256;
-
-// ----------------------------------------------------------------------------
-// Model Mappers: PostgreSQL snake_case <-> Yokohama App Properties
-// ----------------------------------------------------------------------------
-const CANONICAL_AREAS_CLIENT = [
-  'Plant 1', 'Plant 2', 'Plant 3', 'Plant 4',
-  '4Roll shed', 'Mixing Shed', 'FID', 'IT infra'
-];
-const CANONICAL_AREA_CLIENT_MAP = new Map(
-  CANONICAL_AREAS_CLIENT.map(a => [a.replace(/[-\s_]+/g, '').toLowerCase(), a])
-);
-
-function normalizeClientArea(areaStr) {
-  const raw = String(areaStr || '').trim();
-  if (!raw || raw.toUpperCase() === 'ALL') return raw;
-  return raw
-    .split(',')
-    .map(part => {
-      const p = part.trim();
-      return CANONICAL_AREA_CLIENT_MAP.get(p.replace(/[-\s_]+/g, '').toLowerCase()) || p;
-    })
-    .filter(Boolean)
-    .join(', ');
-}
-
-function isPostgrestMissingCol(errText) {
-  const s = String(errText || '');
-  return s.includes('PGRST204') || s.includes('Could not find') || s.includes('does not exist');
-}
-
-function mapRowToRecord(row) {
-  if (!row) return null;
-  const dtMin = Number(row.downtime_minutes) || 0;
-  const aff = Number(row.affected_machines) || 1;
-  const tot = Number(row.total_downtime_minutes) || (dtMin * aff);
-  const recDate = row.date || new Date().toISOString().split('T')[0];
-  const resp = row.responsible_person || 'Pardhu';
-
-  return {
-    id: String(row.id),
-    date: recDate,
-    issueDate: recDate,
-    issueTime: row.issue_time || '',
-    closedTime: row.closed_time || '',
-    shift: row.shift || '',
-    nature: row.nature || 'MES',
-    area: normalizeClientArea(row.area || 'Plant 1'),
-    process: row.process || 'General',
-    machineNo: row.machine_no || 'GEN_001',
-    machineType: row.machine_no || '',
-    isCritical: (row.is_critical === 'Yes' || row.is_critical === true) ? 'Yes' : 'No',
-    downtimeMinutes: dtMin,
-    affectedMachines: aff,
-    totalDowntimeMinutes: tot,
-    category: row.category || 'Other',
-    issueDetails: row.issue_details || '',
-    actionPlan: row.action_plan || '',
-    responsibility: row.responsibility || 'ATC',
-    closedDate: row.closed_date || (row.status === 'Completed' || row.status === 'Closed' ? recDate : ''),
-    solvedBy: resp,
-    responsiblePerson: resp,
-    status: row.status || 'Open',
-    remarks: row.remarks || '',
-    createdBy: row.created_by || '',
-    createdByName: row.created_by_name || '',
-    updatedBy: row.updated_by || '',
-    actorName: row.actor_name || row.created_by_name || '',
-    createdAt: row.created_at || new Date().toISOString(),
-    updatedAt: row.updated_at || new Date().toISOString()
-  };
-}
-
-function mapRecordToRow(record, includeExtended = false) {
-  if (!record) return null;
-  const dtMin = Number(record.downtimeMinutes) || 0;
-  const aff = Number(record.affectedMachines) || 1;
-  const tot = Number(record.totalDowntimeMinutes) || (dtMin * aff);
-  const recDate = (record.issueDate || record.date || new Date().toISOString().split('T')[0]).toString().trim();
-  const resp = (record.solvedBy || record.responsiblePerson || 'Pardhu').toString().trim();
-
-  const isClosed = String(record.status || '').toLowerCase() === 'completed' || String(record.status || '').toLowerCase() === 'closed';
-  const closedDateVal = isClosed ? (record.closedDate ? String(record.closedDate).trim() : recDate) : null;
-
-  const baseRow = {
-    id: String(record.id),
-    date: recDate,
-    nature: record.nature || 'MES',
-    area: normalizeClientArea(record.area || 'Plant 1'),
-    process: record.process || 'General',
-    machine_no: record.machineNo || record.machine_no || 'GEN_001',
-    is_critical: (record.isCritical === 'Yes' || record.isCritical === true) ? 'Yes' : 'No',
-    downtime_minutes: dtMin,
-    affected_machines: aff,
-    total_downtime_minutes: tot,
-    category: record.category || 'Other',
-    issue_details: record.issueDetails || record.issue_details || '',
-    action_plan: record.actionPlan || record.action_plan || '',
-    responsibility: record.responsibility || 'ATC',
-    closed_date: closedDateVal,
-    responsible_person: resp,
-    status: record.status || 'Open',
-    remarks: record.remarks || ''
-  };
-
-  if (includeExtended) {
-    baseRow.issue_time = record.issueTime || record.issue_time || '';
-    baseRow.closed_time = isClosed ? (record.closedTime || record.closed_time || '') : '';
-    baseRow.shift = record.shift || '';
-    if (record.createdBy || record.created_by) baseRow.created_by = record.createdBy || record.created_by;
-    if (record.createdByName || record.created_by_name) baseRow.created_by_name = record.createdByName || record.created_by_name;
-    if (record.updatedBy || record.updated_by) baseRow.updated_by = record.updatedBy || record.updated_by;
-    if (record.actorName || record.actor_name) baseRow.actor_name = record.actorName || record.actor_name;
-  }
-
-  return baseRow;
-}
-
-async function postgrestWriteWithFallback(url, method, headers, extendedBody, baseBody) {
-  let res = await fetch(url, { method, headers, body: JSON.stringify(extendedBody) });
-  if (!res.ok && res.status === 400) {
-    const errText = await res.text().catch(() => '');
-    if (isPostgrestMissingCol(errText)) {
-      res = await fetch(url, { method, headers, body: JSON.stringify(baseBody) });
-    }
-  }
-  return res;
+  } catch (e) {}
 }
 
 // ----------------------------------------------------------------------------
-// 1. Authenticate user via Serverless /api/auth
+// 1. Authenticate user strictly via Serverless /api/auth
 // ----------------------------------------------------------------------------
 async function authenticateUserWithSupabase(username, password) {
   const cleanUsername = (username || '').trim().toLowerCase();
-  const rawPassword = String(password || '').trim();
+  const rawPassword = password !== undefined && password !== null ? String(password) : '';
   const env = getRuntimeEnvironment();
 
-  // Try server-side authenticated endpoint first (Vercel / Node production only)
-  if (env.isOnline) {
-    try {
-      const res = await fetch('/api/auth', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: cleanUsername, password: rawPassword })
-      });
-
-      if (res.status === 429) {
-        const errData = await res.json().catch(() => ({}));
-        return { user: null, rateLimited: true, retryAfter: errData.retryAfter || 60 };
-      }
-
-      if (res.ok) {
-        const data = await res.json();
-        if (data && data.token && data.user) {
-          setSessionToken(data.token);
-          return { user: data.user, token: data.token, connected: true };
-        }
-      }
-    } catch (err) {
-      // Non-serverless environment fallback (e.g. desktop standalone file:// mode)
-    }
+  if (!env.isOnline) {
+    return { user: null, connected: false, error: 'Server authentication requires HTTP/HTTPS origin.' };
   }
 
-  // Fallback for standalone desktop / direct database
   try {
-    const passwordHash = await sha256(rawPassword);
-    let hashCondition = `password_hash=eq.${encodeURIComponent(passwordHash)}`;
-    if (cleanUsername === 'supervisor') {
-      hashCondition = `or=(password_hash.eq.02423ab2e61297b8262449c93e19be42fb5bbb275860a7d93b1ebdc7b6535ed7,password_hash.eq.4e4c56e4a15f89f05c2f4c72613da2a18c9665d4f0d6acce16415eb06f9be776)`;
-    } else if (cleanUsername === 'operator') {
-      hashCondition = `or=(password_hash.eq.ec6e1c25258002eb1c67d15c7f45da7945fa4c58778fd7d88faa5e53e3b4698d,password_hash.eq.5746b142df3f4ddbfdf0fa49c30fef6509f6e5a61fc726ff2c0cb77d7ffccff0)`;
-    }
-    const query = `${REST_BASE}/user_accounts?select=id,username,role,display_name,can_export,can_manage_settings,theme_color&username=ilike.${encodeURIComponent(cleanUsername)}&${hashCondition}&limit=1`;
-    const res = await fetch(query, {
-      method: 'GET',
-      headers: {
-        'apikey': SUPABASE_ANON_KEY,
-        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`
-      }
+    const res = await fetch('/api/auth', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: cleanUsername, password: rawPassword })
     });
 
+    if (res.status === 429) {
+      const errData = await res.json().catch(() => ({}));
+      return { user: null, rateLimited: true, retryAfter: errData.retryAfter || 60, error: errData.error };
+    }
+
+    if (res.status === 503) {
+      const errData = await res.json().catch(() => ({}));
+      return { user: null, connected: false, serviceUnavailable: true, error: errData.error || 'Authentication service unavailable' };
+    }
+
     if (res.ok) {
-      const list = await res.json();
-      if (Array.isArray(list) && list.length > 0) {
-        const u = list[0];
-        return {
-          user: {
-            id: u.id,
-            username: u.username,
-            role: u.role,
-            displayName: u.display_name,
-            canExport: u.can_export !== false,
-            canManageSettings: u.can_manage_settings === true,
-            themeColor: u.theme_color || 'red',
-            allowedTabs: u.role === 'OPERATOR' ? ['entry'] : (u.role === 'SUPERVISOR' ? ['entry', 'kpi', 'logs', 'all'] : ['entry', 'kpi', 'logs', 'all', 'settings'])
-          },
-          connected: true
-        };
+      const data = await res.json();
+      if (data && data.token && data.user) {
+        setSessionToken(data.token);
+        return { user: data.user, token: data.token, connected: true };
       }
     }
-  } catch (err) {
-    console.warn('[Auth] Direct network error (local/offline):', err);
-  }
 
-  return { user: null, connected: false };
+    const errData = await res.json().catch(() => ({}));
+    return { user: null, connected: true, error: errData.error || 'Invalid username or password' };
+  } catch (err) {
+    return { user: null, connected: false, networkError: true };
+  }
 }
 window.authenticateUserWithSupabase = authenticateUserWithSupabase;
 
@@ -278,7 +102,6 @@ async function fetchCloudIncidents() {
   const token = getSessionToken();
   const env = getRuntimeEnvironment();
 
-  // Primary: Server-side authenticated API (Vercel cloud production)
   if (token && env.isOnline) {
     try {
       const res = await fetch('/api/incidents', {
@@ -293,27 +116,8 @@ async function fetchCloudIncidents() {
         return list.filter(r => r && r.id !== 'SYS_CONFIG_MASTER_DATA');
       }
     } catch (e) {
-      // Offline fallback
+      console.warn('[Data] Cloud fetch failed:', e);
     }
-  }
-
-  // Fallback for desktop mode
-  try {
-    const res = await fetch(`${REST_BASE}/incidents?select=*&id=neq.SYS_CONFIG_MASTER_DATA&order=date.desc`, {
-      method: 'GET',
-      headers: {
-        'apikey': SUPABASE_ANON_KEY,
-        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`
-      }
-    });
-    if (res.ok) {
-      const data = await res.json();
-      return (data || [])
-        .filter(r => r && r.id !== 'SYS_CONFIG_MASTER_DATA')
-        .map(mapRowToRecord);
-    }
-  } catch (err) {
-    console.warn('[Data] Cloud fetch failed:', err);
   }
 
   return null;
@@ -321,7 +125,7 @@ async function fetchCloudIncidents() {
 window.fetchCloudIncidents = fetchCloudIncidents;
 
 // ----------------------------------------------------------------------------
-// 3. Upsert a single incident to Cloud
+// 3. Upsert / Update a single incident via /api/incidents
 // ----------------------------------------------------------------------------
 async function upsertCloudIncident(record) {
   const token = getSessionToken();
@@ -339,29 +143,9 @@ async function upsertCloudIncident(record) {
       if (res.ok) return true;
     } catch (e) {}
   }
-
-  // Fallback: Direct PostgREST (extended schema with automatic base fallback)
-  const extRow = mapRecordToRow(record, true);
-  const baseRow = mapRecordToRow(record, false);
-  if (!baseRow) return false;
-  try {
-    const res = await postgrestWriteWithFallback(
-      `${REST_BASE}/incidents`,
-      'POST',
-      {
-        'apikey': SUPABASE_ANON_KEY,
-        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
-        'Content-Type': 'application/json',
-        'Prefer': 'resolution=merge-duplicates'
-      },
-      extRow,
-      baseRow
-    );
-    return res.ok;
-  } catch (err) {
-    return false;
-  }
+  return false;
 }
+
 async function updateCloudIncidentRecord(record) {
   if (!record || !record.id) return false;
   const token = getSessionToken();
@@ -379,37 +163,7 @@ async function updateCloudIncidentRecord(record) {
       if (res.ok) return true;
     } catch (e) {}
   }
-
-  // Fallback: Direct PostgREST PATCH / upsert for local or desktop mode
-  const extRow = mapRecordToRow(record, true);
-  const baseRow = mapRecordToRow(record, false);
-  if (!baseRow) return false;
-  try {
-    const extPatch = { ...extRow };
-    const basePatch = { ...baseRow };
-    delete extPatch.id;
-    delete basePatch.id;
-    const patchRes = await postgrestWriteWithFallback(
-      `${REST_BASE}/incidents?id=eq.${encodeURIComponent(record.id)}`,
-      'PATCH',
-      {
-        'apikey': SUPABASE_ANON_KEY,
-        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
-        'Content-Type': 'application/json',
-        'Prefer': 'return=representation'
-      },
-      extPatch,
-      basePatch
-    );
-    if (patchRes.ok) {
-      const updated = await patchRes.json().catch(() => []);
-      if (Array.isArray(updated) && updated.length > 0) return true;
-    }
-    // If row didn't exist yet in cloud, insert via merge-duplicates
-    return await upsertCloudIncident(record);
-  } catch (err) {
-    return false;
-  }
+  return false;
 }
 window.upsertCloudIncident = upsertCloudIncident;
 window.insertCloudIncident = async function(record) { return await upsertCloudIncident(record); };
@@ -436,28 +190,7 @@ async function bulkUpsertCloudIncidents(records, mode = 'append') {
       if (res.ok) return true;
     } catch (e) {}
   }
-
-  // Fallback: Direct PostgREST (extended schema with automatic base fallback)
-  const extRows = records.map(r => mapRecordToRow(r, true)).filter(Boolean);
-  const baseRows = records.map(r => mapRecordToRow(r, false)).filter(Boolean);
-  if (baseRows.length === 0) return false;
-  try {
-    const res = await postgrestWriteWithFallback(
-      `${REST_BASE}/incidents`,
-      'POST',
-      {
-        'apikey': SUPABASE_ANON_KEY,
-        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
-        'Content-Type': 'application/json',
-        'Prefer': 'resolution=merge-duplicates'
-      },
-      extRows,
-      baseRows
-    );
-    return res.ok;
-  } catch (err) {
-    return false;
-  }
+  return false;
 }
 window.bulkUpsertCloudIncidents = bulkUpsertCloudIncidents;
 
@@ -478,24 +211,12 @@ async function deleteCloudIncident(id) {
       if (res.ok) return true;
     } catch (e) {}
   }
-
-  try {
-    const res = await fetch(`${REST_BASE}/incidents?id=eq.${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-      headers: {
-        'apikey': SUPABASE_ANON_KEY,
-        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`
-      }
-    });
-    return res.ok;
-  } catch (err) {
-    return false;
-  }
+  return false;
 }
 window.deleteCloudIncident = deleteCloudIncident;
 
 // ----------------------------------------------------------------------------
-// 6. Clear All Incidents (Strict Confirmation Phrase Required)
+// 6. Clear All Incidents (Strict Confirmation Phrase Required - Admin Only)
 // ----------------------------------------------------------------------------
 async function clearAllCloudIncidents(confirmPhrase = '') {
   const token = getSessionToken();
@@ -518,27 +239,16 @@ async function clearAllCloudIncidents(confirmPhrase = '') {
       });
       if (res.ok) apiSuccess = true;
     } catch (e) {
-      console.warn("Vercel clear all incidents warning:", e);
+      console.warn('Clear all incidents warning:', e);
     }
   }
 
-  try {
-    const res = await fetch(`${REST_BASE}/incidents?id=neq.SYS_CONFIG_MASTER_DATA`, {
-      method: 'DELETE',
-      headers: {
-        'apikey': SUPABASE_ANON_KEY,
-        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`
-      }
-    });
-    return res.ok || apiSuccess;
-  } catch (e) {
-    return apiSuccess;
-  }
+  return apiSuccess;
 }
 window.clearAllCloudIncidents = clearAllCloudIncidents;
 
 // ----------------------------------------------------------------------------
-// 6b. Supabase Master Data Bidirectional Synchronization
+// 6b. Master Data Synchronization via /api/master-data
 // ----------------------------------------------------------------------------
 async function fetchCloudMasterData() {
   const token = getSessionToken();
@@ -556,28 +266,10 @@ async function fetchCloudMasterData() {
           return data;
         }
       }
-    } catch (e) {}
-  }
-
-  // Fallback: Direct PostgREST query to Supabase SYS_CONFIG_MASTER_DATA row
-  try {
-    const res = await fetch(`${REST_BASE}/incidents?id=eq.SYS_CONFIG_MASTER_DATA&select=issue_details`, {
-      method: 'GET',
-      headers: {
-        'apikey': SUPABASE_ANON_KEY,
-        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`
-      }
-    });
-    if (res.ok) {
-      const list = await res.json();
-      if (Array.isArray(list) && list.length > 0 && list[0].issue_details) {
-        return JSON.parse(list[0].issue_details);
-      }
+    } catch (e) {
+      console.warn('[MasterData] Cloud fetch failed:', e);
     }
-  } catch (err) {
-    console.warn('[MasterData] Cloud fetch failed:', err);
   }
-
   return null;
 }
 window.fetchCloudMasterData = fetchCloudMasterData;
@@ -598,49 +290,16 @@ async function saveCloudMasterData(masterConfig) {
         body: JSON.stringify(masterConfig)
       });
       if (res.ok) return true;
-    } catch (e) {}
+    } catch (e) {
+      console.warn('[MasterData] Cloud save failed:', e);
+    }
   }
-
-  // Fallback: Direct PostgREST upsert to Supabase
-  try {
-    const payload = {
-      id: 'SYS_CONFIG_MASTER_DATA',
-      date: new Date().toISOString().split('T')[0],
-      nature: 'SYSTEM',
-      area: 'SYSTEM',
-      process: 'SYSTEM_CONFIG',
-      machine_no: 'SYS_MASTER',
-      is_critical: 'No',
-      downtime_minutes: 0,
-      affected_machines: 1,
-      total_downtime_minutes: 0,
-      category: 'System',
-      issue_details: JSON.stringify(masterConfig),
-      action_plan: 'Automatic Cloud Synchronization of Plant Master Registry',
-      responsibility: 'ATC',
-      responsible_person: 'System Administrator',
-      status: 'Completed'
-    };
-    const res = await fetch(`${REST_BASE}/incidents`, {
-      method: 'POST',
-      headers: {
-        'apikey': SUPABASE_ANON_KEY,
-        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
-        'Content-Type': 'application/json',
-        'Prefer': 'resolution=merge-duplicates'
-      },
-      body: JSON.stringify(payload)
-    });
-    return res.ok;
-  } catch (err) {
-    console.warn('[MasterData] Cloud save failed:', err);
-    return false;
-  }
+  return false;
 }
 window.saveCloudMasterData = saveCloudMasterData;
 
 // ----------------------------------------------------------------------------
-// 7. Update User Account Credentials (Admin Only with Current Password Check)
+// 7. Update User Account Credentials (Admin Only via /api/auth)
 // ----------------------------------------------------------------------------
 async function updateCloudUserAccount(role, username, displayName, password, currentPassword) {
   const token = getSessionToken();
@@ -658,44 +317,14 @@ async function updateCloudUserAccount(role, username, displayName, password, cur
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         return { success: true, updated: data.user };
-      } else {
-        return { success: false, error: data.error || 'Server rejected credential update' };
       }
+      return { success: false, error: data.error || 'Server rejected credential update' };
     } catch (e) {
-      return { success: false, error: e.message };
+      return { success: false, error: 'Server unavailable. Credentials not updated.' };
     }
   }
 
-  // Fallback: Direct PostgREST
-  const roleUpper = (role || '').toUpperCase().trim();
-  const cleanUsername = (username || '').toLowerCase().trim();
-  const patch = {
-    username: cleanUsername,
-    display_name: displayName
-  };
-  if (password) {
-    patch.password_hash = await sha256(password);
-  }
-
-  try {
-    const res = await fetch(`${REST_BASE}/user_accounts?role=eq.${encodeURIComponent(roleUpper)}`, {
-      method: 'PATCH',
-      headers: {
-        'apikey': SUPABASE_ANON_KEY,
-        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
-        'Content-Type': 'application/json',
-        'Prefer': 'return=representation'
-      },
-      body: JSON.stringify(patch)
-    });
-    if (res.ok) {
-      const list = await res.json();
-      return { success: true, updated: list[0] };
-    }
-    return { success: false, error: 'Database rejected update' };
-  } catch (err) {
-    return { success: false, error: err.message };
-  }
+  return { success: false, error: 'Server unavailable. Credentials not updated.' };
 }
 window.updateCloudUserAccount = updateCloudUserAccount;
 
@@ -776,46 +405,19 @@ if (typeof window !== 'undefined') {
   window.updateSyncStatusBadge = updateSyncStatusBadge;
 }
 
-// Deprecated: Never expose all user accounts or password hashes to the client
+// Deprecated: Never expose user accounts or password hashes to the client
 window.fetchCloudUserAccounts = async function() {
   return null;
 };
 
 // ----------------------------------------------------------------------------
-// Supabase Cloud Connection & Health Diagnostic Check
-// ----------------------------------------------------------------------------
-async function checkSupabaseConnection() {
-  const start = Date.now();
-  try {
-    const res = await fetch(`${REST_BASE}/incidents?select=id&limit=1`, {
-      method: 'GET',
-      headers: {
-        'apikey': SUPABASE_ANON_KEY,
-        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`
-      }
-    });
-    const latencyMs = Date.now() - start;
-    if (res.ok) {
-      return { connected: true, latencyMs, error: null };
-    }
-    return { connected: false, latencyMs, error: `HTTP ${res.status}` };
-  } catch (err) {
-    return { connected: false, latencyMs: Date.now() - start, error: err.message };
-  }
-}
-window.checkSupabaseConnection = checkSupabaseConnection;
-
-// ----------------------------------------------------------------------------
-// Comprehensive Live Database & System Health Diagnostic (Master Settings)
+// Server-Mediated Database & System Health Diagnostic (Master Settings)
 // ----------------------------------------------------------------------------
 async function runDatabaseHealthAudit() {
   const checkedAt = new Date().toISOString();
   const env = getRuntimeEnvironment();
   const pendingQueue = getPendingMutationQueue();
-  const headers = {
-    'apikey': SUPABASE_ANON_KEY,
-    'Authorization': `Bearer ${SUPABASE_ANON_KEY}`
-  };
+  const token = getSessionToken();
 
   const report = {
     checkedAt,
@@ -830,68 +432,58 @@ async function runDatabaseHealthAudit() {
     cloudMasterStats: null,
     extendedSchemaActive: false,
     userAccountsCount: null,
+    anonAccessBlocked: null,
     pendingQueueCount: pendingQueue.length,
     error: null
   };
 
-  // 1. Connectivity + Latency + Full row count
+  if (!token) {
+    report.error = 'Authentication session required';
+    return report;
+  }
+
   const t0 = Date.now();
   try {
-    const res = await fetch(`${REST_BASE}/incidents?select=id,status,date,area,downtime_minutes,closed_date&limit=2000`, {
+    const res = await fetch('/api/health', {
       method: 'GET',
-      headers
+      headers: {
+        'Authorization': `Bearer ${token}`
+      }
     });
-    report.latencyMs = Date.now() - t0;
+    const elapsed = Date.now() - t0;
     if (!res.ok) {
+      report.latencyMs = elapsed;
       report.error = `HTTP ${res.status}`;
       return report;
     }
-    const rows = await res.json();
-    report.connected = true;
-    if (Array.isArray(rows)) {
-      const masterMarker = rows.find(r => r.id === 'SYS_CONFIG_MASTER_DATA');
-      report.masterRowPresent = !!masterMarker;
-      const realInc = rows.filter(r => r.id !== 'SYS_CONFIG_MASTER_DATA');
-      report.cloudIncidentCount = realInc.length;
-      report.cloudOpenCount = realInc.filter(r => r.status === 'Open').length;
-      report.cloudCompletedCount = realInc.filter(r => r.status === 'Completed' || r.status === 'Closed').length;
-    }
+    const data = await res.json();
+    report.checkedAt = data.checkedAt || checkedAt;
+    report.connected = !!data.connected;
+    report.latencyMs = typeof data.latencyMs === 'number' ? data.latencyMs : elapsed;
+    report.cloudIncidentCount = data.cloudIncidentCount ?? null;
+    report.cloudOpenCount = data.cloudOpenCount || 0;
+    report.cloudCompletedCount = data.cloudCompletedCount || 0;
+    report.masterRowPresent = !!data.masterRowPresent;
+    report.cloudMasterStats = data.cloudMasterStats || null;
+    report.extendedSchemaActive = !!data.extendedSchemaActive;
+    report.userAccountsCount = data.userAccountsCount ?? null;
+    report.anonAccessBlocked = data.anonAccessBlocked !== undefined ? data.anonAccessBlocked : null;
+    report.error = data.error || null;
+    return report;
   } catch (err) {
     report.latencyMs = Date.now() - t0;
     report.error = err.message || 'Network unreachable';
     return report;
   }
-
-  // 2. Parallel checks: Extended Schema, Master Data stats, User Accounts reachability
-  const [extRes, masterRes, usersRes] = await Promise.allSettled([
-    fetch(`${REST_BASE}/incidents?select=id,issue_time,closed_time,shift,created_by,created_by_name,updated_by,actor_name&limit=1`, { headers }),
-    fetchCloudMasterData(),
-    fetch(`${REST_BASE}/user_accounts?select=role&limit=10`, { headers })
-  ]);
-
-  if (extRes.status === 'fulfilled' && extRes.value && extRes.value.ok) {
-    report.extendedSchemaActive = true;
-  }
-
-  if (masterRes.status === 'fulfilled' && masterRes.value) {
-    const md = masterRes.value;
-    report.cloudMasterStats = {
-      machines: Array.isArray(md.machines) ? md.machines.length : 0,
-      areas: Array.isArray(md.areas) ? md.areas.length : 0,
-      natures: Array.isArray(md.natures) ? md.natures.length : 0,
-      categories: Array.isArray(md.categories) ? md.categories.length : 0,
-      responsibilities: Array.isArray(md.responsibilities) ? md.responsibilities.length : 0,
-      technicians: Array.isArray(md.technicians) ? md.technicians.length : 0
-    };
-  }
-
-  if (usersRes.status === 'fulfilled' && usersRes.value && usersRes.value.ok) {
-    try {
-      const uList = await usersRes.value.json();
-      if (Array.isArray(uList)) report.userAccountsCount = uList.length;
-    } catch (e) {}
-  }
-
-  return report;
 }
 window.runDatabaseHealthAudit = runDatabaseHealthAudit;
+
+async function checkSupabaseConnection() {
+  const audit = await runDatabaseHealthAudit();
+  return {
+    connected: audit.connected,
+    latencyMs: audit.latencyMs,
+    error: audit.error
+  };
+}
+window.checkSupabaseConnection = checkSupabaseConnection;

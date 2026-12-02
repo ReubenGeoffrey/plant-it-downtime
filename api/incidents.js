@@ -1,6 +1,7 @@
 const {
   SUPABASE_URL,
-  SUPABASE_KEY,
+  dbHeaders,
+  requireDb,
   setCorsHeaders,
   requireAuth,
   validateIncident,
@@ -33,6 +34,7 @@ module.exports = async function handler(req, res) {
   if (req.method === 'GET') {
     const user = requireAuth(req, res);
     if (!user) return; // 401 sent
+    if (!requireDb(res)) return;
 
     try {
       const { month, year, startDate, endDate, area, status } = req.query || {};
@@ -46,12 +48,13 @@ module.exports = async function handler(req, res) {
 
       const sRes = await fetch(query, {
         method: 'GET',
-        headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
+        headers: dbHeaders()
       });
 
       if (!sRes.ok) {
-        const errText = await sRes.text();
-        return res.status(500).json({ error: 'Failed to fetch incidents', details: errText });
+        const errText = await sRes.text().catch(() => '');
+        console.error('[Incidents] GET failed:', sRes.status, errText);
+        return res.status(500).json({ error: 'Failed to fetch incidents' });
       }
 
       const rows = await sRes.json();
@@ -61,7 +64,8 @@ module.exports = async function handler(req, res) {
 
       return res.status(200).json({ count: records.length, data: records, records });
     } catch (err) {
-      return res.status(500).json({ error: 'Database fetch failed', message: err.message });
+      console.error('[Incidents] GET internal error:', err);
+      return res.status(500).json({ error: 'Database fetch failed' });
     }
   }
 
@@ -69,6 +73,7 @@ module.exports = async function handler(req, res) {
   if (req.method === 'POST') {
     const user = requireAuth(req, res, ['OPERATOR', 'SUPERVISOR', 'ADMIN']);
     if (!user) return; // 401/403 sent
+    if (!requireDb(res)) return;
 
     try {
       const body = req.body || {};
@@ -88,8 +93,12 @@ module.exports = async function handler(req, res) {
         const invalidRecords = [];
 
         body.records.forEach((r, idx) => {
-          r.createdBy = r.createdBy || user.username;
-          r.createdByName = r.createdByName || user.displayName || user.username;
+          if (!r || typeof r !== 'object') {
+            invalidRecords.push({ index: idx, id: null, errors: ['Invalid record object'] });
+            return;
+          }
+          r.createdBy = user.username;
+          r.createdByName = user.displayName || user.username;
           r.updatedBy = user.username;
           r.actorName = user.displayName || user.username;
           const val = validateIncident(r);
@@ -107,20 +116,21 @@ module.exports = async function handler(req, res) {
         // Mode: REPLACE - Atomic snapshot, clear, insert with rollback on error
         if (mode === 'replace') {
           // 1. Fetch current snapshot for rollback protection
-          const snapRes = await fetch(`${SUPABASE_URL}/rest/v1/incidents?select=*`, {
-            headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
+          const snapRes = await fetch(`${SUPABASE_URL}/rest/v1/incidents?select=*&id=neq.SYS_CONFIG_MASTER_DATA`, {
+            headers: dbHeaders()
           });
           const currentSnapshot = snapRes.ok ? await snapRes.json() : [];
 
           // 2. Clear current records
           const delRes = await fetch(`${SUPABASE_URL}/rest/v1/incidents?id=neq.SYS_CONFIG_MASTER_DATA`, {
             method: 'DELETE',
-            headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
+            headers: dbHeaders()
           });
 
           if (!delRes.ok) {
-            const errText = await delRes.text();
-            return res.status(500).json({ error: 'Failed to clear current records for replace import', details: errText });
+            const errText = await delRes.text().catch(() => '');
+            console.error('[Incidents] Replace clear failed:', delRes.status, errText);
+            return res.status(500).json({ error: 'Failed to clear current records for replace import' });
           }
 
           // 3. Map to snake_case rows and insert (extended schema with automatic base fallback)
@@ -129,30 +139,25 @@ module.exports = async function handler(req, res) {
           const { res: insRes, errText: insErr } = await postOrPatchWithSchemaFallback(
             `${SUPABASE_URL}/rest/v1/incidents`,
             'POST',
-            {
-              'apikey': SUPABASE_KEY,
-              'Authorization': `Bearer ${SUPABASE_KEY}`,
+            dbHeaders({
               'Content-Type': 'application/json',
               'Prefer': 'return=representation'
-            },
+            }),
             extRows,
             baseRows
           );
 
           if (!insRes.ok) {
+            console.error('[Incidents] Replace insert failed:', insRes.status, insErr);
             // Rollback snapshot
             if (currentSnapshot.length > 0) {
               await fetch(`${SUPABASE_URL}/rest/v1/incidents`, {
                 method: 'POST',
-                headers: {
-                  'apikey': SUPABASE_KEY,
-                  'Authorization': `Bearer ${SUPABASE_KEY}`,
-                  'Content-Type': 'application/json'
-                },
+                headers: dbHeaders({ 'Content-Type': 'application/json' }),
                 body: JSON.stringify(currentSnapshot)
               });
             }
-            return res.status(500).json({ error: 'Replace import failed during insertion; rolled back to previous snapshot', details: insErr });
+            return res.status(500).json({ error: 'Replace import failed during insertion; rolled back to previous snapshot' });
           }
 
           const insertedRows = await insRes.json();
@@ -169,25 +174,27 @@ module.exports = async function handler(req, res) {
           });
         }
 
-        // Mode: APPEND - Upsert rows (extended schema with automatic base fallback)
+        // Mode: APPEND - Upsert rows (only ADMIN may overwrite duplicates)
         const extRows = validRecords.map(r => mapRecordToRow(r, true));
         const baseRows = validRecords.map(r => mapRecordToRow(r, false));
         const upsertUrl = `${SUPABASE_URL}/rest/v1/incidents?on_conflict=id`;
+        const preferHeader = user.role === 'ADMIN'
+          ? 'resolution=merge-duplicates,return=representation'
+          : 'resolution=ignore-duplicates,return=representation';
         const { res: uRes, errText: uErr } = await postOrPatchWithSchemaFallback(
           upsertUrl,
           'POST',
-          {
-            'apikey': SUPABASE_KEY,
-            'Authorization': `Bearer ${SUPABASE_KEY}`,
+          dbHeaders({
             'Content-Type': 'application/json',
-            'Prefer': 'resolution=merge-duplicates,return=representation'
-          },
+            'Prefer': preferHeader
+          }),
           extRows,
           baseRows
         );
 
         if (!uRes.ok) {
-          return res.status(500).json({ error: 'Failed to persist bulk records', details: uErr });
+          console.error('[Incidents] Bulk append failed:', uRes.status, uErr);
+          return res.status(500).json({ error: 'Failed to persist bulk records' });
         }
 
         const inserted = await uRes.json();
@@ -199,9 +206,9 @@ module.exports = async function handler(req, res) {
         });
       }
 
-      // Single Record Submission
-      body.createdBy = body.createdBy || user.username;
-      body.createdByName = body.createdByName || user.displayName || user.username;
+      // Single Record Submission — always stamp identity server-side
+      body.createdBy = user.username;
+      body.createdByName = user.displayName || user.username;
       body.updatedBy = user.username;
       body.actorName = user.displayName || user.username;
 
@@ -218,7 +225,7 @@ module.exports = async function handler(req, res) {
       // Duplicate prevention: check for identical record submitted recently
       const dupeQuery = `${SUPABASE_URL}/rest/v1/incidents?date=eq.${encodeURIComponent(rec.issueDate)}&machine_no=eq.${encodeURIComponent(rec.machineNo)}&downtime_minutes=eq.${encodeURIComponent(rec.downtimeMinutes)}&limit=1`;
       const dRes = await fetch(dupeQuery, {
-        headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
+        headers: dbHeaders()
       });
       if (dRes.ok) {
         const existing = await dRes.json();
@@ -246,18 +253,17 @@ module.exports = async function handler(req, res) {
       const { res: insRes, errText: insErr } = await postOrPatchWithSchemaFallback(
         `${SUPABASE_URL}/rest/v1/incidents`,
         'POST',
-        {
-          'apikey': SUPABASE_KEY,
-          'Authorization': `Bearer ${SUPABASE_KEY}`,
+        dbHeaders({
           'Content-Type': 'application/json',
           'Prefer': 'return=representation'
-        },
+        }),
         extRow,
         baseRow
       );
 
       if (!insRes.ok) {
-        return res.status(500).json({ error: 'Database insertion failed', details: insErr });
+        console.error('[Incidents] Single insert failed:', insRes.status, insErr);
+        return res.status(500).json({ error: 'Database insertion failed' });
       }
 
       const created = await insRes.json();
@@ -266,7 +272,8 @@ module.exports = async function handler(req, res) {
         data: mapRowToRecord(created[0])
       });
     } catch (err) {
-      return res.status(500).json({ error: 'Failed to create incident', message: err.message });
+      console.error('[Incidents] POST internal error:', err);
+      return res.status(500).json({ error: 'Failed to create incident' });
     }
   }
 
@@ -274,6 +281,7 @@ module.exports = async function handler(req, res) {
   if (req.method === 'PUT') {
     const user = requireAuth(req, res, ['ADMIN']);
     if (!user) return; // 401/403 sent
+    if (!requireDb(res)) return;
 
     try {
       const body = req.body || {};
@@ -283,6 +291,11 @@ module.exports = async function handler(req, res) {
         return res.status(400).json({ error: 'Incident ID is required for update' });
       }
 
+      if (id.toUpperCase() === 'SYS_CONFIG_MASTER_DATA') {
+        return res.status(400).json({ error: 'Reserved ID.' });
+      }
+
+      body.id = id;
       body.updatedBy = user.username;
       body.actorName = user.displayName || user.username;
 
@@ -299,18 +312,17 @@ module.exports = async function handler(req, res) {
       const { res: uRes, errText: uErr } = await postOrPatchWithSchemaFallback(
         `${SUPABASE_URL}/rest/v1/incidents?id=eq.${encodeURIComponent(id)}`,
         'PATCH',
-        {
-          'apikey': SUPABASE_KEY,
-          'Authorization': `Bearer ${SUPABASE_KEY}`,
+        dbHeaders({
           'Content-Type': 'application/json',
           'Prefer': 'return=representation'
-        },
+        }),
         extRow,
         baseRow
       );
 
       if (!uRes.ok) {
-        return res.status(500).json({ error: 'Database update failed', details: uErr });
+        console.error('[Incidents] PUT failed:', uRes.status, uErr);
+        return res.status(500).json({ error: 'Database update failed' });
       }
 
       const updated = await uRes.json();
@@ -323,7 +335,8 @@ module.exports = async function handler(req, res) {
         data: mapRowToRecord(updated[0])
       });
     } catch (err) {
-      return res.status(500).json({ error: 'Update failed', message: err.message });
+      console.error('[Incidents] PUT internal error:', err);
+      return res.status(500).json({ error: 'Update failed' });
     }
   }
 
@@ -331,6 +344,7 @@ module.exports = async function handler(req, res) {
   if (req.method === 'DELETE') {
     const adminUser = requireAuth(req, res, ['ADMIN']);
     if (!adminUser) return; // 401/403 sent
+    if (!requireDb(res)) return;
 
     try {
       const query = req.query || {};
@@ -344,7 +358,7 @@ module.exports = async function handler(req, res) {
         const requiredPhrase2 = 'PERMANENTLY DELETE ALL LOGS';
         const userPhrase = String(body.confirmPhrase || query.confirmPhrase || '').trim().toUpperCase();
 
-        const validPhrases = [requiredPhrase1, requiredPhrase2, 'CONFIRM', 'RESET', 'YES'];
+        const validPhrases = [requiredPhrase1, requiredPhrase2];
         if (!validPhrases.includes(userPhrase)) {
           return res.status(400).json({
             error: `Confirmation phrase required to empty all logs. You must provide confirmPhrase: "${requiredPhrase1}"`
@@ -353,12 +367,13 @@ module.exports = async function handler(req, res) {
 
         const cRes = await fetch(`${SUPABASE_URL}/rest/v1/incidents?id=neq.SYS_CONFIG_MASTER_DATA`, {
           method: 'DELETE',
-          headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
+          headers: dbHeaders()
         });
 
         if (!cRes.ok) {
-          const errText = await cRes.text();
-          return res.status(500).json({ error: 'Failed to clear incidents in database', details: errText });
+          const errText = await cRes.text().catch(() => '');
+          console.error('[Incidents] Clear all failed:', cRes.status, errText);
+          return res.status(500).json({ error: 'Failed to clear incidents in database' });
         }
 
         return res.status(200).json({
@@ -376,18 +391,19 @@ module.exports = async function handler(req, res) {
         return res.status(400).json({ error: 'Incident ID is required for deletion' });
       }
 
-      if (id === 'SYS_CONFIG_MASTER_DATA') {
+      if (String(id).trim().toUpperCase() === 'SYS_CONFIG_MASTER_DATA') {
         return res.status(400).json({ error: 'System configuration record cannot be deleted via incident endpoint' });
       }
 
       const dRes = await fetch(`${SUPABASE_URL}/rest/v1/incidents?id=eq.${encodeURIComponent(id)}`, {
         method: 'DELETE',
-        headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
+        headers: dbHeaders()
       });
 
       if (!dRes.ok) {
-        const errText = await dRes.text();
-        return res.status(500).json({ error: 'Failed to delete record', details: errText });
+        const errText = await dRes.text().catch(() => '');
+        console.error('[Incidents] Delete failed:', dRes.status, errText);
+        return res.status(500).json({ error: 'Failed to delete record' });
       }
 
       return res.status(200).json({
@@ -400,7 +416,8 @@ module.exports = async function handler(req, res) {
         }
       });
     } catch (err) {
-      return res.status(500).json({ error: 'Deletion failed', message: err.message });
+      console.error('[Incidents] DELETE internal error:', err);
+      return res.status(500).json({ error: 'Deletion failed' });
     }
   }
 
