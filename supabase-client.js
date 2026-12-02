@@ -200,9 +200,17 @@ async function updateCloudIncidentRecord(record) {
   }
   return false;
 }
+async function insertCloudIncident(record) {
+  return await upsertCloudIncident(record);
+}
+
+async function updateCloudIncident(record) {
+  return await updateCloudIncidentRecord(record);
+}
+
 window.upsertCloudIncident = upsertCloudIncident;
-window.insertCloudIncident = async function(record) { return await upsertCloudIncident(record); };
-window.updateCloudIncident = async function(record) { return await updateCloudIncidentRecord(record); };
+window.insertCloudIncident = insertCloudIncident;
+window.updateCloudIncident = updateCloudIncident;
 
 // ----------------------------------------------------------------------------
 // 4. Bulk upsert / replace incidents (chunked at 500 rows to stay under Vercel 4.5MB payload limit)

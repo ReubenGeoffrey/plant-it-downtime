@@ -13,3 +13,4 @@ server.js
 tmp_test.js
 full-audit-code.txt
 .env*
+playwright.config.mjs
