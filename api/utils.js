@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 
-const SUPABASE_URL = process.env.SUPABASE_URL || 'https://mrzlgrkkqdijoruchpgb.supabase.co';
+const SUPABASE_URL = process.env.SUPABASE_URL || '';
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || '';
 
@@ -13,7 +13,7 @@ function dbHeaders(extra = {}) {
 }
 
 function requireDb(res) {
-  if (SUPABASE_KEY) return true;
+  if (SUPABASE_URL && SUPABASE_KEY) return true;
   res.status(503).json({ error: 'Server database credentials are not configured' });
   return false;
 }

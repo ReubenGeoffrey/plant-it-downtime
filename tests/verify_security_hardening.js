@@ -82,11 +82,12 @@ assert(!appJs.includes('passwordHash: "'), 'app.js must not contain hardcoded pa
 assert(appJs.includes('function jsArg'), 'app.js must define function jsArg for inline handler escaping');
 console.log('▶ [Test 5] app.js client-side auth bypasses removed and jsArg XSS helper present... ✅ PASSED');
 
-// 6. api/utils.js has zero hard-coded JWT secrets or Supabase keys
+// 6. api/utils.js has zero hard-coded JWT secrets, Supabase keys, or project URLs
 const apiUtilsJs = fs.readFileSync('api/utils.js', 'utf8');
 assert(!apiUtilsJs.includes('eyJhbGci'), 'api/utils.js must not contain hard-coded JWT/anon key');
 assert(!apiUtilsJs.includes('yokohama-plant-it-secure-token-2026'), 'api/utils.js must not contain hard-coded fallback JWT secret');
-console.log('▶ [Test 6] api/utils.js has zero hard-coded secrets or anon keys... ✅ PASSED');
+assert(!apiUtilsJs.includes('supabase.co'), 'api/utils.js must read SUPABASE_URL strictly from process.env');
+console.log('▶ [Test 6] api/utils.js has zero hard-coded secrets, anon keys, or project URLs... ✅ PASSED');
 
 // 7. api/auth.js has zero hard-coded default passwords or seedUsers fallback
 const apiAuthJs = fs.readFileSync('api/auth.js', 'utf8');
@@ -94,10 +95,22 @@ assert(!apiAuthJs.includes('admin123'), 'api/auth.js must not contain admin123')
 assert(!apiAuthJs.includes('seedUsers'), 'api/auth.js must not contain seedUsers fallback');
 console.log('▶ [Test 7] api/auth.js has zero hard-coded credentials or seedUsers fallback... ✅ PASSED');
 
-// 8. vercel.json defines Content-Security-Policy
-const vercelJson = fs.readFileSync('vercel.json', 'utf8');
-assert(vercelJson.includes('Content-Security-Policy'), 'vercel.json must define Content-Security-Policy header');
-console.log('▶ [Test 8] vercel.json enforces Content-Security-Policy header... ✅ PASSED');
+// 8. vercel.json defines all 6 mandatory security headers
+const vercelConfig = JSON.parse(fs.readFileSync('vercel.json', 'utf8'));
+const globalHeaderRule = (vercelConfig.headers || []).find(r => r.source === '/(.*)');
+assert(globalHeaderRule && Array.isArray(globalHeaderRule.headers), 'vercel.json must define global /(.*) headers rule');
+const headerMap = new Map(globalHeaderRule.headers.map(h => [h.key, h.value]));
+for (const requiredHeader of [
+  'Content-Security-Policy',
+  'Strict-Transport-Security',
+  'X-Frame-Options',
+  'X-Content-Type-Options',
+  'Referrer-Policy',
+  'Permissions-Policy'
+]) {
+  assert(headerMap.has(requiredHeader) && headerMap.get(requiredHeader).length > 0, `vercel.json missing ${requiredHeader}`);
+}
+console.log('▶ [Test 8] vercel.json enforces all 6 security headers (CSP, HSTS, XFO, XCTO, Referrer, Permissions)... ✅ PASSED');
 
 console.log('\n========================================================================');
 console.log('SUMMARY: ALL 8 SECURITY HARDENING TESTS PASSED (100%)');

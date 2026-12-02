@@ -12,3 +12,4 @@ docs
 server.js
 tmp_test.js
 full-audit-code.txt
+.env*

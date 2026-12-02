@@ -13,3 +13,4 @@ test_*.xlsx
 
 *.exe
 .env*
+!.env.example
