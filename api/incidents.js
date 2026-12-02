@@ -6,7 +6,8 @@ const {
   validateIncident,
   mapRowToRecord,
   mapRecordToRow,
-  normalizeAreaName,
+  recordMatchesArea,
+  getPlantTodayParts,
   isMissingColumnError
 } = require('./utils');
 const { requireSessionAuth } = require('./session');
@@ -43,7 +44,6 @@ module.exports = async function handler(req, res) {
       if (startDate) query += `&date=gte.${encodeURIComponent(startDate)}`;
       if (endDate) query += `&date=lte.${encodeURIComponent(endDate)}`;
       if (month && month !== 'ALL' && !startDate && !endDate) query += `&date=like.${encodeURIComponent(month)}*`;
-      if (area && area !== 'ALL') query += `&area=eq.${encodeURIComponent(normalizeAreaName(area))}`;
       if (status && status !== 'ALL') query += `&status=eq.${encodeURIComponent(status)}`;
 
       const sRes = await fetch(query, {
@@ -58,9 +58,12 @@ module.exports = async function handler(req, res) {
       }
 
       const rows = await sRes.json();
-      const records = (Array.isArray(rows) ? rows : [])
+      let records = (Array.isArray(rows) ? rows : [])
         .filter(r => r && r.id !== 'SYS_CONFIG_MASTER_DATA')
         .map(mapRowToRecord);
+      if (area && area !== 'ALL') {
+        records = records.filter(r => recordMatchesArea(r.area, area));
+      }
 
       return res.status(200).json({ count: records.length, data: records, records });
     } catch (err) {
@@ -222,19 +225,22 @@ module.exports = async function handler(req, res) {
 
       const rec = validation.cleaned;
 
-      // Duplicate prevention: check for identical record submitted recently
-      const dupeQuery = `${SUPABASE_URL}/rest/v1/incidents?date=eq.${encodeURIComponent(rec.issueDate)}&machine_no=eq.${encodeURIComponent(rec.machineNo)}&downtime_minutes=eq.${encodeURIComponent(rec.downtimeMinutes)}&limit=1`;
+      // Duplicate prevention: inspect all matching machine+date+duration records (not just limit=1)
+      const dupeQuery = `${SUPABASE_URL}/rest/v1/incidents?select=id,issue_details&date=eq.${encodeURIComponent(rec.issueDate)}&machine_no=eq.${encodeURIComponent(rec.machineNo)}&downtime_minutes=eq.${encodeURIComponent(rec.downtimeMinutes)}&limit=100`;
       const dRes = await fetch(dupeQuery, {
         headers: dbHeaders()
       });
       if (dRes.ok) {
         const existing = await dRes.json();
         if (Array.isArray(existing) && existing.length > 0) {
-          const ex = existing[0];
-          if ((ex.issue_details || '').trim().toLowerCase() === (rec.issueDetails || '').trim().toLowerCase()) {
+          const targetDetails = (rec.issueDetails || '').trim().toLowerCase();
+          const matchedDupe = existing.find(
+            ex => ex && (ex.issue_details || '').trim().toLowerCase() === targetDetails
+          );
+          if (matchedDupe) {
             return res.status(409).json({
               error: 'Duplicate record detected: an identical incident is already recorded for this machine and date.',
-              existingId: ex.id
+              existingId: matchedDupe.id
             });
           }
         }
@@ -242,7 +248,7 @@ module.exports = async function handler(req, res) {
 
       // Generate ID if missing
       if (!rec.id) {
-        const y = rec.issueDate ? rec.issueDate.substring(0, 4) : new Date().getFullYear();
+        const y = rec.issueDate ? rec.issueDate.substring(0, 4) : getPlantTodayParts().year;
         const rand = Math.floor(100 + Math.random() * 900);
         rec.id = `YOKO-DT-${y}-${rand}`;
       }

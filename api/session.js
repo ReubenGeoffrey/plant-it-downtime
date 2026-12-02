@@ -280,6 +280,34 @@ async function revokeSessionByCookie(req, res) {
   clearSessionCookie(req, res);
 }
 
+// Optional session probe helper (returns user or null without 401; clears dead cookies)
+async function getOptionalSessionUser(req, res) {
+  const rawToken = getRawSessionCookie(req);
+  if (!rawToken || !supabaseAdmin) return null;
+
+  const tokenHash = sha256Hex(rawToken);
+  const { data: session, error } = await supabaseAdmin
+    .from('auth_sessions')
+    .select('id, user_id, username, role, display_name, expires_at, revoked_at')
+    .eq('token_hash', tokenHash)
+    .maybeSingle();
+
+  if (error || !session || session.revoked_at || new Date(session.expires_at).getTime() <= Date.now()) {
+    clearSessionCookie(req, res);
+    return null;
+  }
+
+  const roleSlug = String(session.role || '').toLowerCase();
+  if (!VALID_ROLES.has(roleSlug)) {
+    clearSessionCookie(req, res);
+    return null;
+  }
+
+  const clientUser = buildClientUserObject(session.user_id, session.username, roleSlug, session.display_name);
+  clientUser.sessionId = session.id;
+  return clientUser;
+}
+
 // Authoritative async cookie session + RBAC verifier for all API endpoints
 async function requireSessionAuth(req, res, allowedRoles = null) {
   if (!verifyCsrfOrigin(req, res)) return null;
@@ -354,5 +382,6 @@ module.exports = {
   clearAccountLockout,
   createServerSession,
   revokeSessionByCookie,
+  getOptionalSessionUser,
   requireSessionAuth
 };

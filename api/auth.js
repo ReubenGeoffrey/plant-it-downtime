@@ -17,6 +17,7 @@ const {
   clearAccountLockout,
   createServerSession,
   revokeSessionByCookie,
+  getOptionalSessionUser,
   requireSessionAuth
 } = require('./session');
 
@@ -205,6 +206,13 @@ module.exports = async function handler(req, res) {
 
   // 2. GET /api/auth — Verify HttpOnly session cookie & return current user
   if (req.method === 'GET') {
+    if (String(req.query?.probe || '') === '1') {
+      const optionalUser = await getOptionalSessionUser(req, res);
+      return res.status(200).json({
+        authenticated: Boolean(optionalUser),
+        user: optionalUser || null
+      });
+    }
     const user = await requireSessionAuth(req, res);
     if (!user) return;
     return res.status(200).json({

@@ -1,5 +1,5 @@
 // ============================================================================
-// YOKOHAMA MES PORTAL - SECURE API CLIENT DATA LAYER (v3.5)
+// YOKOHAMA MES PORTAL - SECURE API CLIENT DATA LAYER (v3.6)
 // Production Hardened: Supabase Auth + HttpOnly Secure Cookies, Zero JS Tokens
 // ============================================================================
 
@@ -126,6 +126,29 @@ async function fetchCloudIncidents() {
 }
 window.fetchCloudIncidents = fetchCloudIncidents;
 
+function emitClientAuthExpired() {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(new CustomEvent('yokohama:session-expired'));
+  }
+}
+
+async function emitIncidentRejected(res, record) {
+  const errData = await res.json().catch(() => ({}));
+  const msg = (Array.isArray(errData.validationErrors) && errData.validationErrors.length > 0)
+    ? errData.validationErrors.join(' ')
+    : (errData.error || `Server rejected incident (HTTP ${res.status}).`);
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(new CustomEvent('yokohama:incident-rejected', {
+      detail: {
+        id: record && record.id ? record.id : null,
+        status: res.status,
+        error: msg,
+        existingId: errData.existingId || null
+      }
+    }));
+  }
+}
+
 // ----------------------------------------------------------------------------
 // 3. Upsert / Update a single incident via /api/incidents
 // ----------------------------------------------------------------------------
@@ -140,6 +163,14 @@ async function upsertCloudIncident(record) {
         body: JSON.stringify(record)
       });
       if (res.ok) return true;
+      if (res.status === 401) {
+        emitClientAuthExpired();
+        return false;
+      }
+      if (res.status === 400 || res.status === 409) {
+        await emitIncidentRejected(res, record);
+        return true; // Do not queue permanent validation/duplicate rejections
+      }
     } catch (e) {}
   }
   return false;
@@ -157,6 +188,14 @@ async function updateCloudIncidentRecord(record) {
         body: JSON.stringify(record)
       });
       if (res.ok) return true;
+      if (res.status === 401) {
+        emitClientAuthExpired();
+        return false;
+      }
+      if (res.status === 400 || res.status === 403 || res.status === 404 || res.status === 409) {
+        await emitIncidentRejected(res, record);
+        return true;
+      }
     } catch (e) {}
   }
   return false;
@@ -166,7 +205,7 @@ window.insertCloudIncident = async function(record) { return await upsertCloudIn
 window.updateCloudIncident = async function(record) { return await updateCloudIncidentRecord(record); };
 
 // ----------------------------------------------------------------------------
-// 4. Bulk upsert / replace incidents
+// 4. Bulk upsert / replace incidents (chunked at 500 rows to stay under Vercel 4.5MB payload limit)
 // ----------------------------------------------------------------------------
 async function bulkUpsertCloudIncidents(records, mode = 'append') {
   if (!Array.isArray(records) || records.length === 0) return false;
@@ -174,13 +213,23 @@ async function bulkUpsertCloudIncidents(records, mode = 'append') {
 
   if (env.isOnline) {
     try {
-      const res = await fetch('/api/incidents', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ records, mode })
-      });
-      if (res.ok) return true;
+      const CHUNK_SIZE = 500;
+      for (let i = 0; i < records.length; i += CHUNK_SIZE) {
+        const chunk = records.slice(i, i + CHUNK_SIZE);
+        const chunkMode = (i === 0) ? mode : 'append';
+        const res = await fetch('/api/incidents', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ records: chunk, mode: chunkMode })
+        });
+        if (res.status === 401) {
+          emitClientAuthExpired();
+          return false;
+        }
+        if (!res.ok) return false;
+      }
+      return true;
     } catch (e) {}
   }
   return false;
@@ -201,6 +250,13 @@ async function deleteCloudIncident(id) {
         credentials: 'same-origin'
       });
       if (res.ok) return true;
+      if (res.status === 401) {
+        emitClientAuthExpired();
+        return false;
+      }
+      if (res.status === 400 || res.status === 403 || res.status === 404) {
+        return true; // Do not perpetually re-queue forbidden or already-deleted records
+      }
     } catch (e) {}
   }
   return false;

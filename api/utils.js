@@ -141,6 +141,55 @@ function clearRateLimit(identifier) {
 }
 
 // ----------------------------------------------------------------------------
+// Plant Timezone, Shift, Calendar & Canonical Area Helpers
+// ----------------------------------------------------------------------------
+const PLANT_TIMEZONE = process.env.PLANT_TIMEZONE || 'Asia/Kolkata';
+
+function getPlantTodayParts(now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: PLANT_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(now);
+  const map = Object.fromEntries(parts.map(p => [p.type, p.value]));
+  return {
+    year: Number(map.year),
+    month: Number(map.month),
+    day: Number(map.day),
+    isoDate: `${map.year}-${map.month}-${map.day}`,
+    yearMonth: `${map.year}-${map.month}`
+  };
+}
+
+function isRealCalendarDate(iso) {
+  const clean = String(iso || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return false;
+  const [y, m, d] = clean.split('-').map(Number);
+  if (m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && (dt.getUTCMonth() + 1) === m && dt.getUTCDate() === d;
+}
+
+function calcUtcDaysInclusive(startIso, endIso) {
+  const [sy, sm, sd] = String(startIso || '').trim().split('-').map(Number);
+  const [ey, em, ed] = String(endIso || '').trim().split('-').map(Number);
+  if (!sy || !sm || !sd || !ey || !em || !ed) return 1;
+  const sUtc = Date.UTC(sy, sm - 1, sd);
+  const eUtc = Date.UTC(ey, em - 1, ed);
+  return Math.max(1, Math.round((eUtc - sUtc) / 86400000) + 1);
+}
+
+function getShiftFromTime(hhmm) {
+  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(hhmm || '').trim());
+  if (!m) return '';
+  const mins = Number(m[1]) * 60 + Number(m[2]);
+  if (mins >= 420 && mins < 900) return 'Shift A (07:00 - 15:00)';
+  if (mins >= 900 && mins < 1380) return 'Shift B (15:00 - 23:00)';
+  return 'Shift C (23:00 - 07:00)';
+}
+
+// ----------------------------------------------------------------------------
 // Canonical Area Normalization & Database Schema Mappers
 // ----------------------------------------------------------------------------
 const CANONICAL_AREAS = [
@@ -165,6 +214,19 @@ function normalizeAreaName(areaStr) {
     .join(', ');
 }
 
+function recordMatchesArea(recordArea, targetArea) {
+  const targetRaw = String(targetArea || '').trim();
+  if (!targetRaw || targetRaw.toUpperCase() === 'ALL') return true;
+  const raw = String(recordArea || '').trim();
+  if (!raw) return false;
+  if (raw.toUpperCase() === 'ALL') return true;
+  const normTarget = normalizeAreaName(targetRaw).toLowerCase();
+  return raw
+    .split(',')
+    .map(part => normalizeAreaName(part.trim()).toLowerCase())
+    .some(token => token === normTarget);
+}
+
 function isMissingColumnError(errText) {
   const s = String(errText || '');
   return s.includes('PGRST204') || s.includes('Could not find') || s.includes('does not exist');
@@ -175,7 +237,7 @@ function mapRowToRecord(row) {
   const dtMin = parseInt(row.downtime_minutes, 10) || 0;
   const aff = parseInt(row.affected_machines, 10) || 1;
   const tot = parseInt(row.total_downtime_minutes, 10) || (dtMin * aff);
-  const recDate = row.date || new Date().toISOString().split('T')[0];
+  const recDate = row.date || getPlantTodayParts().isoDate;
   const resp = row.responsible_person || 'Pardhu';
 
   return {
@@ -184,7 +246,7 @@ function mapRowToRecord(row) {
     issueDate: recDate,
     issueTime: row.issue_time || '',
     closedTime: row.closed_time || '',
-    shift: row.shift || 'Shift A',
+    shift: row.shift || getShiftFromTime(row.issue_time) || 'Shift A (07:00 - 15:00)',
     nature: row.nature || 'MES',
     area: normalizeAreaName(row.area || 'Plant 1'),
     process: row.process || 'General',
@@ -217,11 +279,12 @@ function mapRecordToRow(record, includeExtended = false) {
   const dtMin = parseInt(record.downtimeMinutes, 10) || 0;
   const aff = parseInt(record.affectedMachines !== undefined ? record.affectedMachines : 1, 10) || 1;
   const tot = parseInt(record.totalDowntimeMinutes, 10) || (dtMin * aff);
-  const recDate = (record.issueDate || record.date || new Date().toISOString().split('T')[0]).toString().trim();
+  const recDate = (record.issueDate || record.date || getPlantTodayParts().isoDate).toString().trim();
   const resp = (record.solvedBy || record.responsiblePerson || 'Pardhu').toString().trim();
 
   const isClosed = String(record.status || '').toLowerCase() === 'completed' || String(record.status || '').toLowerCase() === 'closed';
   const closedDateVal = isClosed ? (record.closedDate ? String(record.closedDate).trim() : recDate) : null;
+  const issueTimeVal = record.issueTime || record.issue_time || '';
 
   const baseRow = {
     id: String(record.id),
@@ -245,9 +308,9 @@ function mapRecordToRow(record, includeExtended = false) {
   };
 
   if (includeExtended) {
-    baseRow.issue_time = record.issueTime || record.issue_time || '';
+    baseRow.issue_time = issueTimeVal;
     baseRow.closed_time = isClosed ? (record.closedTime || record.closed_time || '') : '';
-    baseRow.shift = record.shift || '';
+    baseRow.shift = record.shift || getShiftFromTime(issueTimeVal) || '';
     if (record.createdBy || record.created_by) baseRow.created_by = record.createdBy || record.created_by;
     if (record.createdByName || record.created_by_name) baseRow.created_by_name = record.createdByName || record.created_by_name;
     if (record.updatedBy || record.updated_by) baseRow.updated_by = record.updatedBy || record.updated_by;
@@ -263,8 +326,8 @@ function mapRecordToRow(record, includeExtended = false) {
 function sanitizeFormula(val) {
   if (val === null || val === undefined) return '';
   const str = String(val);
-  // Protect against spreadsheet formula injection (=, +, -, @, \t, \r)
-  if (/^[=+\-@\t\r]/.test(str)) {
+  // Protect against spreadsheet formula injection (=, +, -, @, \t, \r, \n)
+  if (/^[=+\-@\t\r\n]/.test(str)) {
     return `'${str}`;
   }
   return str;
@@ -442,9 +505,22 @@ function validateIncident(data) {
     }
   });
 
-  // Date format check
-  if (data.issueDate && !/^\d{4}-\d{2}-\d{2}$/.test(String(data.issueDate).trim())) {
-    errors.push('Issue Date must be in YYYY-MM-DD format.');
+  // Date format & real calendar check
+  const issueDateClean = data.issueDate ? String(data.issueDate).trim() : '';
+  if (issueDateClean) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(issueDateClean)) {
+      errors.push('Issue Date must be in YYYY-MM-DD format.');
+    } else if (!isRealCalendarDate(issueDateClean)) {
+      errors.push('Issue Date is not a valid calendar date.');
+    }
+  }
+
+  // Optional 24-hour time checks
+  const hhmmRe = /^([01]\d|2[0-3]):[0-5]\d$/;
+  const issueTimeClean = data.issueTime ? String(data.issueTime).trim() : '';
+  const closedTimeClean = data.closedTime ? String(data.closedTime).trim() : '';
+  if (issueTimeClean && !hhmmRe.test(issueTimeClean)) {
+    errors.push('Issue Time must be in HH:MM (24-hour) format.');
   }
 
   // Downtime minutes validation (strictly positive, non-negative, non-zero)
@@ -474,13 +550,32 @@ function validateIncident(data) {
   const closedDateClean = data.closedDate ? String(data.closedDate).trim() : '';
 
   if (isClosed) {
+    if (closedTimeClean && !hhmmRe.test(closedTimeClean)) {
+      errors.push('Closed Time must be in HH:MM (24-hour) format.');
+    }
     if (!closedDateClean) {
       errors.push('Closed Date is required when status is Completed or Closed.');
     } else {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(closedDateClean)) {
         errors.push('Closed Date must be in YYYY-MM-DD format.');
-      } else if (data.issueDate && closedDateClean < String(data.issueDate).trim()) {
+      } else if (!isRealCalendarDate(closedDateClean)) {
+        errors.push('Closed Date is not a valid calendar date.');
+      } else if (issueDateClean && isRealCalendarDate(issueDateClean) && closedDateClean < issueDateClean) {
         errors.push(`Closed Date (${closedDateClean}) cannot be earlier than Issue Date (${data.issueDate}).`);
+      } else if (
+        issueDateClean &&
+        isRealCalendarDate(issueDateClean) &&
+        hhmmRe.test(issueTimeClean) &&
+        hhmmRe.test(closedTimeClean)
+      ) {
+        const spanMins = Math.round(
+          (Date.parse(`${closedDateClean}T${closedTimeClean}:00Z`) - Date.parse(`${issueDateClean}T${issueTimeClean}:00Z`)) / 60000
+        );
+        if (spanMins <= 0) {
+          errors.push('Closed Date/Time must be strictly after Issue Date/Time (for overnight Shift C, advance Closed Date by +1 day).');
+        } else if (!isNaN(dt) && dt > spanMins) {
+          errors.push(`Downtime minutes (${dt}) cannot exceed elapsed time between Issue Date/Time and Closed Date/Time (${spanMins} min).`);
+        }
       }
     }
   }
@@ -493,7 +588,8 @@ function validateIncident(data) {
       downtimeMinutes: dt,
       affectedMachines: affected,
       totalDowntimeMinutes: dt * affected,
-      closedDate: isClosed ? closedDateClean : ''
+      closedDate: isClosed ? closedDateClean : '',
+      closedTime: isClosed ? closedTimeClean : ''
     }
   };
 }
@@ -502,6 +598,7 @@ module.exports = {
   SUPABASE_URL,
   SUPABASE_KEY,
   SUPABASE_ANON_KEY,
+  PLANT_TIMEZONE,
   JWT_FROM_ENV,
   dbHeaders,
   requireDb,
@@ -514,9 +611,14 @@ module.exports = {
   checkRateLimit,
   recordFailedLogin,
   clearRateLimit,
+  getPlantTodayParts,
+  isRealCalendarDate,
+  calcUtcDaysInclusive,
+  getShiftFromTime,
   mapRowToRecord,
   mapRecordToRow,
   normalizeAreaName,
+  recordMatchesArea,
   isMissingColumnError,
   sanitizeFormula,
   escapeHtml,

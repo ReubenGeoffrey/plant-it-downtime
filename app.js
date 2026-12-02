@@ -496,7 +496,33 @@ window.setSpeedometerColor = function(theme) {
   showToast(`Gauge theme: ${names[theme] || theme}`, "info");
 };
 
-// --- Timestamp & Shift Auto-Tracking (MATH-04) ---
+// --- Canonical Shift & Calendar Helpers (QA-01 / QA-02 / QA-05) ---
+window.getShiftFromTime = function(hhmm) {
+  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(hhmm || "").trim());
+  if (!m) return "";
+  const mins = Number(m[1]) * 60 + Number(m[2]);
+  if (mins >= 420 && mins < 900) return "Shift A (07:00 - 15:00)";
+  if (mins >= 900 && mins < 1380) return "Shift B (15:00 - 23:00)";
+  return "Shift C (23:00 - 07:00)";
+};
+
+window.isRealCalendarDate = function(iso) {
+  const clean = String(iso || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return false;
+  const [y, m, d] = clean.split("-").map(Number);
+  if (m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && (dt.getUTCMonth() + 1) === m && dt.getUTCDate() === d;
+};
+
+function addCalendarDaysIso(iso, deltaDays) {
+  if (!window.isRealCalendarDate(iso)) return iso;
+  const [y, m, d] = iso.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
+}
+
+// --- Timestamp & Shift Auto-Tracking (MATH-04 + Overnight Shift C Rollover) ---
 window.handleDateTimeChange = function() {
   const issueDateEl = document.getElementById("issueDate");
   const issueTimeEl = document.getElementById("issueTime");
@@ -506,34 +532,33 @@ window.handleDateTimeChange = function() {
 
   const issueDate = issueDateEl?.value;
   const issueTime = issueTimeEl?.value;
-  const closedDate = closedDateEl && !closedDateEl.disabled ? closedDateEl.value : "";
+  let closedDate = closedDateEl && !closedDateEl.disabled ? closedDateEl.value : "";
   const closedTime = closedTimeEl && !closedTimeEl.disabled ? closedTimeEl.value : "";
 
   // 1. Shift determination from start time (Shift A: 07:00-14:59, Shift B: 15:00-22:59, Shift C: 23:00-06:59)
   if (issueTime) {
-    const [h] = issueTime.split(':').map(Number);
-    let shiftName = "Shift A (07:00 - 15:00)";
-    if (h >= 7 && h < 15) {
-      shiftName = "Shift A (07:00 - 15:00)";
-    } else if (h >= 15 && h < 23) {
-      shiftName = "Shift B (15:00 - 23:00)";
-    } else {
-      shiftName = "Shift C (23:00 - 07:00)";
-    }
+    const shiftName = window.getShiftFromTime(issueTime) || "Shift A (07:00 - 15:00)";
     const shiftInput = document.getElementById("shift");
     if (shiftInput) shiftInput.value = shiftName;
   }
 
-  // 2. Duration calculation & chronology validation
+  // 2. Auto-roll Closed Date +1 day when an overnight Shift C incident crosses midnight (e.g. 23:30 -> 01:15)
+  if (issueDate && closedDate && closedDate === issueDate && issueTime >= "23:00" && closedTime && closedTime < "07:00") {
+    const nextDay = addCalendarDaysIso(issueDate, 1);
+    if (closedDateEl) closedDateEl.value = nextDay;
+    closedDate = nextDay;
+  }
+
+  // 3. Duration calculation & chronology validation (UTC-anchored to prevent browser DST skew)
   if (issueDate && closedDate && closedDate < issueDate) {
     showToast(`Closed Date (${closedDate}) cannot be earlier than Issue Date (${issueDate}).`, "warning");
     return;
   }
 
   if (issueDate && issueTime && closedDate && closedTime) {
-    const start = new Date(`${issueDate}T${issueTime}`);
-    const end = new Date(`${closedDate}T${closedTime}`);
-    const diffMs = end.getTime() - start.getTime();
+    const startUtc = Date.parse(`${issueDate}T${issueTime}:00Z`);
+    const endUtc = Date.parse(`${closedDate}T${closedTime}:00Z`);
+    const diffMs = endUtc - startUtc;
     if (diffMs > 0) {
       const mins = Math.round(diffMs / 60000);
       if (downtimeMinutesEl) {
@@ -541,7 +566,7 @@ window.handleDateTimeChange = function() {
         calculateTotalDowntime();
       }
     } else {
-      showToast("Closed End Time must be later than Issue Start Time.", "warning");
+      showToast("Closed End Time must be strictly later than Issue Start Time.", "warning");
     }
   }
 };
@@ -550,6 +575,10 @@ window.handleDateTimeChange = function() {
 window.mountAuthenticatedApp = function(currentUser) {
   if (!currentUser) return;
   currentSessionUser = currentUser;
+  window.__yokohamaAuthenticated = true;
+  if (typeof window.flushMutationQueue === "function") {
+    window.flushMutationQueue();
+  }
 
   const appMountRoot = document.getElementById("appMountRoot");
   const template = document.getElementById("authenticatedAppTemplate");
@@ -742,16 +771,44 @@ async function fetchAuthenticatedCloudData(user) {
 // --- Initialization ---
 document.addEventListener("DOMContentLoaded", async () => {
   initLiveClock();
-  await initStorage();
   purgeLegacyClientAuthState();
-  initAuthSystem();
   const user = await restoreServerSession();
+  window.__yokohamaAuthenticated = Boolean(user);
+  await initStorage();
+  initAuthSystem();
   if (user) {
     mountAuthenticatedApp(user);
   } else {
     unmountAuthenticatedApp();
   }
 });
+
+if (typeof window !== "undefined") {
+  window.addEventListener("yokohama:session-expired", () => {
+    if (!currentSessionUser) return;
+    currentSessionUser = null;
+    window.__yokohamaAuthenticated = false;
+    unmountAuthenticatedApp();
+    showToast("Your 8-hour session has expired. Any unsynced entry is queued locally — please sign in again.", "warning");
+  });
+
+  window.addEventListener("yokohama:incident-rejected", (evt) => {
+    const detail = (evt && evt.detail) || {};
+    if (detail.id) {
+      const prevLen = downtimeRecords.length;
+      downtimeRecords = downtimeRecords.filter(r => r.id !== detail.id);
+      window.downtimeRecords = downtimeRecords;
+      if (downtimeRecords.length !== prevLen) {
+        saveToStorage(true);
+        if (typeof renderRecordsTable === "function") renderRecordsTable();
+        if (typeof renderKPIs === "function") renderKPIs();
+        if (typeof renderCharts === "function") renderCharts();
+        if (typeof updateMaintenanceLogCount === "function") updateMaintenanceLogCount();
+      }
+    }
+    showToast(detail.error || "Server rejected incident submission.", "error");
+  });
+}
 
 // =========================================================================
 // MULTI-ROLE RBAC AUTHENTICATION & ACCESS CONTROL SYSTEM
@@ -834,7 +891,7 @@ async function restoreServerSession() {
   const env = typeof getRuntimeEnvironment === "function" ? getRuntimeEnvironment() : { isOnline: true };
   if (!env.isOnline) return null;
   try {
-    const r = await fetch("/api/auth", {
+    const r = await fetch("/api/auth?probe=1", {
       method: "GET",
       credentials: "same-origin"
     });
@@ -852,6 +909,7 @@ async function restoreServerSession() {
 
 window.handleUserLogout = async function() {
   currentSessionUser = null;
+  window.__yokohamaAuthenticated = false;
   purgeLegacyClientAuthState();
   try {
     await fetch("/api/auth", {
@@ -2555,8 +2613,8 @@ async function initStorage() {
   await loadMachinesMasterAsync();
   await loadChartAssetsAsync();
 
-  // Try to load custom Master Settings from Supabase Cloud
-  if (typeof window.fetchCloudMasterData === "function") {
+  // Try to load custom Master Settings from Supabase Cloud (only when authenticated)
+  if (currentSessionUser && typeof window.fetchCloudMasterData === "function") {
     try {
       const cloudMaster = await window.fetchCloudMasterData();
       if (cloudMaster && typeof cloudMaster === "object" && (cloudMaster.machines || cloudMaster.areas || cloudMaster.categories)) {
@@ -2844,8 +2902,8 @@ async function initStorage() {
     }
   }
 
-  // --- Live Supabase Cloud Database Sync ---
-  if (typeof window.fetchCloudIncidents === "function") {
+  // --- Live Supabase Cloud Database Sync (only when authenticated) ---
+  if (currentSessionUser && typeof window.fetchCloudIncidents === "function") {
     try {
       const cloudData = await window.fetchCloudIncidents();
       if (Array.isArray(cloudData) && cloudData.length > 0) {
@@ -2913,7 +2971,7 @@ async function initStorage() {
 }
 window.initStorage = initStorage;
 
-function saveToStorage(skipCloudBulk = false) {
+function saveToStorage(skipCloudBulk = true) {
   localStorage.setItem("YOKOHAMA_DOWNTIME_RECORDS", JSON.stringify(downtimeRecords));
   if (skipCloudBulk) return;
   if (typeof window.isFirebaseActive === "function" && window.isFirebaseActive() && typeof window.bulkUpsertFirebaseIncidents === "function") {
@@ -3112,13 +3170,13 @@ function initLiveClock() {
     }
 
     const hour = now.getHours();
-    let shiftName = "Shift A (7am - 3pm)";
+    let shiftName = "Shift A (07:00 - 15:00)";
     let shiftColor = "bg-emerald-500/20 text-emerald-300 border-emerald-500/30";
     if (hour >= 15 && hour < 23) {
-      shiftName = "Shift B (3pm - 11pm)";
+      shiftName = "Shift B (15:00 - 23:00)";
       shiftColor = "bg-amber-500/20 text-amber-300 border-amber-500/30";
     } else if (hour >= 23 || hour < 7) {
-      shiftName = "Shift C (11pm - 7am)";
+      shiftName = "Shift C (23:00 - 07:00)";
       shiftColor = "bg-purple-500/20 text-purple-300 border-purple-500/30";
     }
 
@@ -4147,8 +4205,14 @@ function handleFormSubmit(e) {
   const remarks = (document.getElementById("remarks")?.value || "").trim();
 
   // 1. Core Field Validations
-  if (!issueDate || !/^\d{4}-\d{2}-\d{2}$/.test(issueDate)) {
-    showToast("Please select a valid Issue Date (YYYY-MM-DD).", "warning");
+  if (!issueDate || !window.isRealCalendarDate(issueDate)) {
+    showToast("Please select a valid real calendar Issue Date (YYYY-MM-DD).", "warning");
+    document.getElementById("issueDate")?.focus();
+    return;
+  }
+  const todayLocalIso = getLocalDateString();
+  if (issueDate > todayLocalIso) {
+    showToast(`Issue Date (${issueDate}) cannot be in the future (today is ${todayLocalIso}).`, "warning");
     document.getElementById("issueDate")?.focus();
     return;
   }
@@ -4209,8 +4273,8 @@ function handleFormSubmit(e) {
       if (cEl) { cEl.disabled = false; cEl.focus(); }
       return;
     }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(closedDate)) {
-      showToast("Closed Date must be in YYYY-MM-DD format.", "warning");
+    if (!window.isRealCalendarDate(closedDate)) {
+      showToast("Closed Date must be a valid real calendar date (YYYY-MM-DD).", "warning");
       return;
     }
     if (closedDate < issueDate) {
@@ -4218,10 +4282,25 @@ function handleFormSubmit(e) {
       document.getElementById("closedDate")?.focus();
       return;
     }
-    if (closedDate === issueDate && issueTime && closedTime && closedTime < issueTime) {
-      showToast(`Closed End Time (${closedTime}) cannot be earlier than Issue Start Time (${issueTime}) on the same date.`, "error");
+    if (closedDate === issueDate && issueTime && closedTime && (closedTime < issueTime || closedTime === issueTime)) {
+      showToast(`Closed End Time (${closedTime}) must be strictly later than Issue Start Time (${issueTime}) on the same date.`, "error");
       document.getElementById("closedTime")?.focus();
       return;
+    }
+    if (issueTime && closedTime) {
+      const spanMins = Math.round(
+        (Date.parse(`${closedDate}T${closedTime}:00Z`) - Date.parse(`${issueDate}T${issueTime}:00Z`)) / 60000
+      );
+      if (spanMins <= 0) {
+        showToast("Closed Date/Time must be strictly later than Issue Date/Time.", "error");
+        document.getElementById("closedTime")?.focus();
+        return;
+      }
+      if (downtimeMinutes > spanMins) {
+        showToast(`Downtime (${downtimeMinutes}m) cannot exceed elapsed window between start and close (${spanMins}m).`, "error");
+        document.getElementById("downtimeMinutes")?.focus();
+        return;
+      }
     }
     finalClosedDate = closedDate;
     finalClosedTime = closedTime;
@@ -4330,8 +4409,12 @@ function handleFormSubmit(e) {
     const currentUser = (typeof getCurrentUser === "function") ? getCurrentUser() : null;
     const currentActor = currentUser ? (currentUser.displayName || currentUser.username) : "Plant Staff";
     const currentUsername = currentUser ? currentUser.username : "staff";
-    const shiftRaw = (document.getElementById("shift")?.value || document.getElementById("current-shift-badge")?.textContent || "").replace(/\s+/g, " ").trim();
-    const shift = shiftRaw || "Shift A (07:00 - 15:00)";
+    const shiftFromTime = issueTime ? window.getShiftFromTime(issueTime) : "";
+    const shiftInputVal = (document.getElementById("shift")?.value || "").replace(/\s+/g, " ").trim();
+    const liveShiftFallback = (issueDate === todayLocalIso)
+      ? (document.getElementById("current-shift-badge")?.textContent || "").replace(/\s+/g, " ").trim()
+      : "";
+    const shift = shiftFromTime || shiftInputVal || liveShiftFallback || "Shift A (07:00 - 15:00)";
 
     if (editingRecordId) {
       const index = downtimeRecords.findIndex(r => r.id === editingRecordId);
@@ -5935,11 +6018,15 @@ window.toggleRecordStatus = function(id) {
   }
 
   rec.updatedBy = user.name || user.username || "Admin";
-  saveToStorage();
+  saveToStorage(true);
   if (typeof window.updateCloudIncident === "function") {
-    window.updateCloudIncident(rec).catch(e => console.warn("[Supabase] Cloud status toggle warning:", e));
+    window.updateCloudIncident(rec)
+      .then(ok => { if (!ok && typeof window.queueMutation === "function") window.queueMutation("UPDATE_INCIDENT", rec); })
+      .catch(() => { if (typeof window.queueMutation === "function") window.queueMutation("UPDATE_INCIDENT", rec); });
   } else if (typeof window.upsertCloudIncident === "function") {
-    window.upsertCloudIncident(rec).catch(e => console.warn("[Supabase] Cloud status toggle warning:", e));
+    window.upsertCloudIncident(rec)
+      .then(ok => { if (!ok && typeof window.queueMutation === "function") window.queueMutation("UPDATE_INCIDENT", rec); })
+      .catch(() => { if (typeof window.queueMutation === "function") window.queueMutation("UPDATE_INCIDENT", rec); });
   }
   renderRecordsTable();
   renderKPIs();
@@ -5967,9 +6054,11 @@ window.confirmDeleteRecordAction = function() {
 
   downtimeRecords = downtimeRecords.filter(r => r.id !== id);
   window.downtimeRecords = downtimeRecords;
-  saveToStorage();
+  saveToStorage(true);
   if (typeof window.deleteCloudIncident === "function") {
-    window.deleteCloudIncident(id).catch(e => console.warn("[Supabase] Cloud delete warning:", e));
+    window.deleteCloudIncident(id)
+      .then(ok => { if (!ok && typeof window.queueMutation === "function") window.queueMutation("DELETE_INCIDENT", { id }); })
+      .catch(() => { if (typeof window.queueMutation === "function") window.queueMutation("DELETE_INCIDENT", { id }); });
   }
   renderRecordsTable();
   renderKPIs();
@@ -6572,6 +6661,17 @@ function getFilteredDashboardRecords() {
   });
 }
 
+window.recordMatchesArea = function(recordArea, targetArea) {
+  const targetRaw = String(targetArea || "").trim();
+  if (!targetRaw || targetRaw.toUpperCase() === "ALL") return true;
+  const raw = String(recordArea || "").trim();
+  if (!raw) return false;
+  if (raw.toUpperCase() === "ALL") return true;
+  const norm = (s) => String(s || "").replace(/[-\s_]+/g, "").toLowerCase();
+  const normTarget = norm(targetRaw);
+  return raw.split(",").map(part => norm(part)).some(token => token === normTarget);
+};
+
 function getElapsedDaysInMonth(year, month, records = null) {
   const y = Number(year);
   const m = Number(month);
@@ -6584,17 +6684,7 @@ function getElapsedDaysInMonth(year, month, records = null) {
   if (y > curY || (y === curY && m > curM)) {
     return 0; // Future month has not started yet
   } else if (y === curY && m === curM) {
-    let maxD = curD;
-    const recList = records || (typeof downtimeRecords !== "undefined" ? downtimeRecords : []);
-    const mStr = `${y}-${String(m).padStart(2, "0")}`;
-    recList.forEach(r => {
-      if (r.issueDate && r.issueDate.startsWith(mStr)) {
-        const parts = r.issueDate.split("-");
-        const d = parseInt(parts[2], 10);
-        if (d > maxD) maxD = d;
-      }
-    });
-    return Math.min(totalDays, Math.max(1, maxD));
+    return Math.min(totalDays, Math.max(1, curD));
   }
   return totalDays; // Past completed month
 }
@@ -6608,12 +6698,12 @@ function getDashboardPeriodDays() {
     const elapsed = getElapsedDaysInMonth(y, m, downtimeRecords);
     return Math.max(1, elapsed);
   }
-  const uniqueDays = new Set();
   const recs = getFilteredDashboardRecords();
-  recs.forEach(r => {
-    if (r.issueDate) uniqueDays.add(r.issueDate);
-  });
-  return Math.max(30, uniqueDays.size > 0 ? 181 : 30);
+  const dates = recs.map(r => r && r.issueDate).filter(Boolean).sort();
+  if (dates.length > 0) {
+    return Math.max(1, calcDateDiffDays(dates[0], dates[dates.length - 1]));
+  }
+  return 30;
 }
 
 function populateDashboardMonths() {
@@ -7681,7 +7771,7 @@ function renderCharts() {
     const areaPaletteItems = [];
 
     standardAreas.forEach((area, idx) => {
-      const aRecs = records.filter(r => r.area === area);
+      const aRecs = records.filter(r => window.recordMatchesArea(r.area, area));
       const dt = aRecs.reduce((acc, r) => acc + (parseInt(r.downtimeMinutes, 10) || 0), 0);
       const avail = Math.min(100, Math.max(0, ((areaOpMins - dt) / areaOpMins) * 100));
       const val = parseFloat(avail.toFixed(2));
@@ -7737,7 +7827,7 @@ function renderCharts() {
               label: (ctx) => {
                 const area = ctx.label;
                 const pct = ctx.raw;
-                const aRecs = records.filter(r => r.area === area);
+                const aRecs = records.filter(r => window.recordMatchesArea(r.area, area));
                 const dt = aRecs.reduce((acc, r) => acc + (parseInt(r.downtimeMinutes, 10) || 0), 0);
                 const statusTag = pct < 95.0 ? " [Critical]" : (pct < 99.0 ? " [Warning]" : " [Optimal]");
                 return [
@@ -9231,10 +9321,9 @@ function resolveExportRecords(customOptions = null) {
 
   if (customOptions) {
     if (customOptions.all === true) {
-      const uniqueDays = new Set();
-      records.forEach(r => { if (r.issueDate) uniqueDays.add(r.issueDate); });
-      periodDays = Math.max(30, uniqueDays.size > 0 ? 181 : 30);
-      periodLabel = "Full Period (All Months / 181 Days)";
+      const dates = records.map(r => r && r.issueDate).filter(Boolean).sort();
+      periodDays = dates.length > 0 ? Math.max(1, calcDateDiffDays(dates[0], dates[dates.length - 1])) : 30;
+      periodLabel = `Full Period (All Months / ${periodDays} Days)`;
       fileSuffix = "All_Months";
     } else if (customOptions.month && customOptions.month !== "ALL") {
       const [y, m] = customOptions.month.split("-");
@@ -9297,34 +9386,29 @@ function resolveExportRecords(customOptions = null) {
       fileSuffix = `${startDate}_to_${endDate}`;
       records = records.filter(r => r.issueDate && r.issueDate >= startDate && r.issueDate <= endDate);
     } else {
-      const uniqueDays = new Set();
-      records.forEach(r => { if (r.issueDate) uniqueDays.add(r.issueDate); });
-      periodDays = Math.max(30, uniqueDays.size > 0 ? 181 : 30);
-      periodLabel = "Full Period (All Months / 181 Days)";
+      const dates = records.map(r => r && r.issueDate).filter(Boolean).sort();
+      periodDays = dates.length > 0 ? Math.max(1, calcDateDiffDays(dates[0], dates[dates.length - 1])) : 30;
+      periodLabel = `Full Period (All Months / ${periodDays} Days)`;
       fileSuffix = "All_Months";
     }
   }
 
-  // Filter records by selected Machine Codes if active
-  if (currentFilter.selectedMachines !== null) {
-    records = records.filter(r => {
-      if (r.machineNo === "ALL") return true;
-      const recMachs = r.machineNo.split(",").map(s => s.trim());
-      return recMachs.some(m => currentFilter.selectedMachines.has(m));
-    });
-  }
-
-  // Filter records by selected Areas if active
-  if (currentFilter.selectedAreas !== null) {
-    records = records.filter(r => {
-      if (r.area === "ALL") return true;
-      const recAreas = r.area.split(",").map(s => s.trim());
-      return recAreas.some(a => currentFilter.selectedAreas.has(a));
-    });
-  }
-
-  // When exported directly from table (customOptions is null or useTableFilters), respect table filters
+  // When exported directly from table (customOptions is null), respect table filters (including Machine & Area multi-select)
   if (!customOptions) {
+    if (currentFilter.selectedMachines !== null) {
+      records = records.filter(r => {
+        if (r.machineNo === "ALL") return true;
+        const recMachs = r.machineNo.split(",").map(s => s.trim());
+        return recMachs.some(m => currentFilter.selectedMachines.has(m));
+      });
+    }
+
+    if (currentFilter.selectedAreas !== null) {
+      records = records.filter(r => {
+        if (r.area === "ALL") return true;
+        return Array.from(currentFilter.selectedAreas).some(a => window.recordMatchesArea(r.area, a));
+      });
+    }
     if (currentFilter.search) {
       const q = currentFilter.search.toLowerCase();
       records = records.filter(item => (
@@ -10190,7 +10274,7 @@ window.confirmDowntimeImport = function() {
   });
 
   saveMasterDataToStorage();
-  saveToStorage();
+  saveToStorage(false);
   initCategoryDropdowns();
   populateDashboardMonths();
   updateTableCategoryStrip();
@@ -10200,6 +10284,12 @@ window.confirmDowntimeImport = function() {
   closeImportDowntimeModal();
 
   showToast(`Successfully imported ${pendingImportRecords.length} downtime records into database! (Total: ${downtimeRecords.length})`, "success");
+};
+
+window.sanitizeSpreadsheetCell = function(val) {
+  if (val === null || val === undefined) return "";
+  const str = String(val);
+  return /^[=+\-@\t\r\n]/.test(str) ? `'${str}` : str;
 };
 
 // --- Global Machine Matching Rule for Uptime Attribution ---
@@ -10470,6 +10560,7 @@ window.exportToExcel = async function(customOptions = null) {
 
       const totalOpMins = periodDays * 24 * 60 * standardAreas.length;
       const totalOpHours = parseFloat((totalOpMins / 60).toFixed(1));
+      const totalWallDtMins = targetRecords.reduce((acc, r) => acc + (parseInt(r.downtimeMinutes, 10) || 0), 0);
       const totalDtMins = targetRecords.reduce((acc, r) => {
         const tot = parseInt(r.totalDowntimeMinutes, 10);
         if (!isNaN(tot) && tot > 0) return acc + tot;
@@ -10479,7 +10570,7 @@ window.exportToExcel = async function(customOptions = null) {
       }, 0);
       const totalDtHours = parseFloat((totalDtMins / 60).toFixed(1));
       const totalAffectedSum = targetRecords.reduce((acc, r) => acc + (parseInt(r.affectedMachines, 10) || 1), 0);
-      const totalUpMins = Math.max(0, totalOpMins - totalDtMins);
+      const totalUpMins = Math.max(0, totalOpMins - totalWallDtMins);
       const overallAvailability = Math.min(100, Math.max(0, (totalUpMins / totalOpMins) * 100));
 
       const openCount = targetRecords.filter(r => r.status === "Open").length;
@@ -10594,13 +10685,16 @@ ${card.sub}`;
         };
       });
 
-      // Collect active areas
+      // Collect canonical active areas (attributing ALL and comma-separated multi-area incidents cleanly)
       const areaSet = new Set();
       if (typeof YOKOHAMA_AREAS !== "undefined" && Array.isArray(YOKOHAMA_AREAS)) {
         YOKOHAMA_AREAS.forEach(a => { if (a && a.trim()) areaSet.add(a.trim()); });
       }
       targetRecords.forEach(r => {
-        if (r.area && r.area.trim()) areaSet.add(r.area.trim());
+        const rawArea = (r.area || "").trim();
+        if (rawArea && rawArea.toUpperCase() !== "ALL" && !rawArea.includes(",")) {
+          areaSet.add(rawArea);
+        }
       });
       if (areaSet.size === 0) {
         ["Plant 1", "Plant 2", "Plant 3", "Plant 4", "4Roll shed", "Mixing Shed", "FID", "IT infra"].forEach(a => areaSet.add(a));
@@ -10613,14 +10707,8 @@ ${card.sub}`;
       let runningAreaIncidents = 0;
 
       activeAreas.forEach((area, aIdx) => {
-        const aRecs = targetRecords.filter(r => (r.area && r.area.trim().toLowerCase() === area.toLowerCase()));
-        const aDtMins = aRecs.reduce((acc, r) => {
-          const tot = parseInt(r.totalDowntimeMinutes, 10);
-          if (!isNaN(tot) && tot > 0) return acc + tot;
-          const dt = parseInt(r.downtimeMinutes, 10) || 0;
-          const aff = parseInt(r.affectedMachines, 10) || 1;
-          return acc + (dt * aff);
-        }, 0);
+        const aRecs = targetRecords.filter(r => window.recordMatchesArea(r.area, area));
+        const aDtMins = aRecs.reduce((acc, r) => acc + (parseInt(r.downtimeMinutes, 10) || 0), 0);
         const aOpMins = periodDays * 24 * 60;
         const aUpMins = Math.max(0, aOpMins - aDtMins);
         const aAvailPct = aOpMins > 0 ? Math.min(100, Math.max(0, (aUpMins / aOpMins) * 100)) : 100;
@@ -11596,7 +11684,8 @@ Uptime Matrix (1440 Mins & %)`;
         };
       });
 
-      // Data Rows
+      // Data Rows (with spreadsheet formula-injection neutralization on all string fields)
+      const safeCell = (val) => window.sanitizeSpreadsheetCell(val);
       targetRecords.forEach((rec, idx) => {
         const dtMin = parseInt(rec.downtimeMinutes, 10) || 0;
         const aff = parseInt(rec.affectedMachines, 10) || 1;
@@ -11604,25 +11693,25 @@ Uptime Matrix (1440 Mins & %)`;
         const totHours = parseFloat((totMins / 60).toFixed(2));
         const rowData = [
           idx + 1,
-          rec.id,
-          rec.issueDate,
-          rec.nature,
-          rec.area,
-          rec.process || "",
-          rec.machineNo,
-          rec.isCritical || "No",
+          safeCell(rec.id),
+          safeCell(rec.issueDate),
+          safeCell(rec.nature),
+          safeCell(rec.area),
+          safeCell(rec.process || ""),
+          safeCell(rec.machineNo),
+          safeCell(rec.isCritical || "No"),
           dtMin,
           aff,
           totMins,
           totHours,
-          rec.category,
-          rec.issueDetails,
-          rec.actionPlan || "",
-          rec.responsibility,
-          rec.closedDate || "",
-          rec.solvedBy,
-          rec.status,
-          rec.remarks || ""
+          safeCell(rec.category),
+          safeCell(rec.issueDetails),
+          safeCell(rec.actionPlan || ""),
+          safeCell(rec.responsibility),
+          safeCell(rec.closedDate || ""),
+          safeCell(rec.solvedBy),
+          safeCell(rec.status),
+          safeCell(rec.remarks || "")
         ];
 
         const row = logSheet.addRow(rowData);
@@ -12064,14 +12153,7 @@ Uptime Matrix (1440 Mins & %)`;
             if (my > currY || (my === currY && mm > currM)) {
               elapsedInM = 0;
             } else if (my === currY && mm === currM) {
-              let maxD = currD;
-              downtimeRecords.forEach(r => {
-                if (r.issueDate) {
-                  const [ry, rm, rd] = r.issueDate.split("-").map(Number);
-                  if (ry === my && rm === mm && rd > maxD) maxD = rd;
-                }
-              });
-              elapsedInM = Math.min(daysInM, maxD);
+              elapsedInM = Math.min(daysInM, Math.max(1, currD));
             }
 
             if (elapsedInM === 0) {
@@ -12203,6 +12285,7 @@ function exportToExcelSheetJSFallback(records = null, fileSuffix = "Records", cu
     : ["Mixing", "Extruder", "Building", "Curing", "Final", "Engineering", "Quality", "Warehouse / Raw Materials"];
 
   const totalOpMins = periodDays * 24 * 60 * standardAreas.length;
+  const totalWallDtMins = recs.reduce((acc, r) => acc + (parseInt(r.downtimeMinutes, 10) || 0), 0);
   const totalDtMins = recs.reduce((acc, r) => {
     const tot = parseInt(r.totalDowntimeMinutes, 10);
     if (!isNaN(tot) && tot > 0) return acc + tot;
@@ -12210,7 +12293,7 @@ function exportToExcelSheetJSFallback(records = null, fileSuffix = "Records", cu
     const aff = parseInt(r.affectedMachines, 10) || 1;
     return acc + (dt * aff);
   }, 0);
-  const totalUpMins = Math.max(0, totalOpMins - totalDtMins);
+  const totalUpMins = Math.max(0, totalOpMins - totalWallDtMins);
   const overallAvailability = totalOpMins > 0 ? Math.min(100, Math.max(0, (totalUpMins / totalOpMins) * 100)) : 100;
   const completedCount = recs.filter(r => r.status === "Completed").length;
   const openCount = recs.filter(r => r.status === "Open").length;
@@ -12224,18 +12307,17 @@ function exportToExcelSheetJSFallback(records = null, fileSuffix = "Records", cu
 
   const areaSet = new Set();
   standardAreas.forEach(a => areaSet.add(a));
-  recs.forEach(r => { if (r.area) areaSet.add(r.area); });
+  recs.forEach(r => {
+    const rawArea = (r.area || "").trim();
+    if (rawArea && rawArea.toUpperCase() !== "ALL" && !rawArea.includes(",")) {
+      areaSet.add(rawArea);
+    }
+  });
   const activeAreas = Array.from(areaSet);
 
   const areaRowsAoa = activeAreas.map((area, idx) => {
-    const aRecs = recs.filter(r => (r.area && r.area.trim().toLowerCase() === area.toLowerCase()));
-    const aDtMins = aRecs.reduce((acc, r) => {
-      const tot = parseInt(r.totalDowntimeMinutes, 10);
-      if (!isNaN(tot) && tot > 0) return acc + tot;
-      const dt = parseInt(r.downtimeMinutes, 10) || 0;
-      const aff = parseInt(r.affectedMachines, 10) || 1;
-      return acc + (dt * aff);
-    }, 0);
+    const aRecs = recs.filter(r => window.recordMatchesArea(r.area, area));
+    const aDtMins = aRecs.reduce((acc, r) => acc + (parseInt(r.downtimeMinutes, 10) || 0), 0);
     const aOpMins = periodDays * 24 * 60;
     const aUpMins = Math.max(0, aOpMins - aDtMins);
     const aAvailPct = aOpMins > 0 ? Math.min(100, Math.max(0, (aUpMins / aOpMins) * 100)) : 100;
@@ -12424,32 +12506,33 @@ function exportToExcelSheetJSFallback(records = null, fileSuffix = "Records", cu
   const wsDash = XLSX.utils.aoa_to_sheet(dashSheetAoa);
   XLSX.utils.book_append_sheet(workbook, wsDash, "PLANT_DASHBOARD");
 
-  // Sheet 2: IT_DOWNTIME_LOG
+  // Sheet 2: IT_DOWNTIME_LOG (Formula-injection safe)
+  const sc = (val) => window.sanitizeSpreadsheetCell(val);
   const exportData = recs.map((r, idx) => {
     const dtMin = parseInt(r.downtimeMinutes, 10) || 0;
     const aff = parseInt(r.affectedMachines, 10) || 1;
     const totMins = parseInt(r.totalDowntimeMinutes, 10) || (dtMin * aff);
     return {
       "S.No": idx + 1,
-      "Incident ID": r.id,
-      "Issue Date": r.issueDate,
-      "Nature": r.nature,
-      "Area / Plant": r.area,
-      "Process": r.process || "",
-      "Machine Code": r.machineNo,
-      "Critical (Yes/No)": r.isCritical || "No",
+      "Incident ID": sc(r.id),
+      "Issue Date": sc(r.issueDate),
+      "Nature": sc(r.nature),
+      "Area / Plant": sc(r.area),
+      "Process": sc(r.process || ""),
+      "Machine Code": sc(r.machineNo),
+      "Critical (Yes/No)": sc(r.isCritical || "No"),
       "Downtime Min": dtMin,
       "No of Machines Affected": aff,
       "Total Downtime Min": totMins,
       "Total Downtime (Hours)": parseFloat((totMins / 60).toFixed(2)),
-      "Category": r.category,
-      "Issue Details": r.issueDetails,
-      "Action Plan Taken": r.actionPlan || "",
-      "Responsibility": r.responsibility,
-      "Closed Date": r.closedDate || "",
-      "Responsible Person": r.solvedBy,
-      "Status": r.status,
-      "Remarks": r.remarks || ""
+      "Category": sc(r.category),
+      "Issue Details": sc(r.issueDetails),
+      "Action Plan Taken": sc(r.actionPlan || ""),
+      "Responsibility": sc(r.responsibility),
+      "Closed Date": sc(r.closedDate || ""),
+      "Responsible Person": sc(r.solvedBy),
+      "Status": sc(r.status),
+      "Remarks": sc(r.remarks || "")
     };
   });
 
@@ -12562,11 +12645,17 @@ function exportToExcelSheetJSFallback(records = null, fileSuffix = "Records", cu
 
     const summaryRows = [masterHeaders];
     const machMonthDt = {};
+    allMachinesList.forEach(m => { machMonthDt[m.code] = {}; });
     downtimeRecords.forEach(r => {
       if (!r.issueDate || !r.machineNo) return;
       const mStr = r.issueDate.substring(0, 7);
-      if (!machMonthDt[r.machineNo]) machMonthDt[r.machineNo] = {};
-      machMonthDt[r.machineNo][mStr] = (machMonthDt[r.machineNo][mStr] || 0) + (parseInt(r.downtimeMinutes, 10) || 0);
+      const dtMins = parseInt(r.downtimeMinutes, 10) || 0;
+      if (dtMins <= 0) return;
+      allMachinesList.forEach(mach => {
+        if (isMachineAffectedByRecord(mach, r)) {
+          machMonthDt[mach.code][mStr] = (machMonthDt[mach.code][mStr] || 0) + dtMins;
+        }
+      });
     });
 
     const todayDate = new Date();
@@ -12587,14 +12676,7 @@ function exportToExcelSheetJSFallback(records = null, fileSuffix = "Records", cu
         if (my > currY || (my === currY && mm > currM)) {
           elapsedInM = 0;
         } else if (my === currY && mm === currM) {
-          let maxD = currD;
-          recs.forEach(r => {
-            if (r.issueDate) {
-              const [ry, rm, rd] = r.issueDate.split("-").map(Number);
-              if (ry === my && rm === mm && rd > maxD) maxD = rd;
-            }
-          });
-          elapsedInM = Math.min(daysInM, maxD);
+          elapsedInM = Math.min(daysInM, Math.max(1, currD));
         }
 
         if (elapsedInM === 0) {
@@ -12751,8 +12833,8 @@ window.exportToCSV = function(customOptions = null) {
   const sanitizeCsvField = (val) => {
     if (val === null || val === undefined) return '""';
     let str = String(val);
-    // Neutralize spreadsheet formula injection (=, +, -, @, tab, CR)
-    if (/^[=\+\-@\t\r]/.test(str)) {
+    // Neutralize spreadsheet formula injection (=, +, -, @, tab, CR, LF)
+    if (/^[=\+\-@\t\r]/.test(str) || str.startsWith("\n")) {
       str = "'" + str;
     }
     return `"${str.replace(/"/g, '""')}"`;

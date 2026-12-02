@@ -167,6 +167,22 @@
   let cachedMetrics = null;
   let cacheKey = null;
 
+  function normAreaKey(a) {
+    return String(a || "").replace(/[-\s_]+/g, "").toLowerCase();
+  }
+
+  function obsRecordMatchesArea(recArea, targetArea) {
+    const target = normAreaKey(targetArea);
+    if (!target || target === "all") return true;
+    const raw = String(recArea || "").trim();
+    if (!raw) return false;
+    if (raw.toUpperCase() === "ALL") return true;
+    return raw
+      .split(",")
+      .map(part => normAreaKey(part))
+      .some(token => token === target);
+  }
+
   function computeDashboardTelemetry() {
     let records = (typeof window.getFilteredDashboardRecords === "function") 
       ? window.getFilteredDashboardRecords() 
@@ -185,7 +201,7 @@
     // Apply Drill-Down State Filters
     const dd = window.obsDrillDown;
     if (dd.area) {
-      records = records.filter(r => (r.area || "").trim() === dd.area.trim());
+      records = records.filter(r => obsRecordMatchesArea(r.area, dd.area));
     }
     if (dd.process) {
       records = records.filter(r => (r.process || "").trim() === dd.process.trim());
@@ -195,10 +211,10 @@
     }
     
     const allRecords = window.downtimeRecords || [];
-    const periodDays = Math.min(
-      (typeof window.getDashboardPeriodDays === "function") ? window.getDashboardPeriodDays() : 30,
-      window.obsRangeBrushDay || 30
-    );
+    const basePeriodDays = (typeof window.getDashboardPeriodDays === "function") ? window.getDashboardPeriodDays() : 30;
+    const periodDays = (window.obsRangeBrushDay && window.obsRangeBrushDay < 31)
+      ? Math.min(basePeriodDays, window.obsRangeBrushDay)
+      : basePeriodDays;
 
     const standardAreas = (typeof window.YOKOHAMA_AREAS !== "undefined" && window.YOKOHAMA_AREAS.length > 0)
       ? window.YOKOHAMA_AREAS.slice(0, 8)
@@ -215,8 +231,10 @@
       return cachedMetrics;
     }
 
-    // --- Current Period Core Metrics ---
-    const totalPlantOpMins = Math.max(1, periodDays) * 24 * 60 * standardAreas.length;
+    // --- Current Period Core Metrics (Unit-consistent wall-clock availability + equipment loss) ---
+    const activeAreaCount = dd.area ? 1 : standardAreas.length;
+    const totalPlantOpMins = Math.max(1, periodDays) * 24 * 60 * activeAreaCount;
+    const totalWallClockDtMins = records.reduce((acc, r) => acc + (parseInt(r.downtimeMinutes, 10) || 0), 0);
     const totalDtMins = records.reduce((acc, r) => {
       const dt = parseInt(r.downtimeMinutes, 10) || 0;
       const aff = parseInt(r.affectedMachines, 10) || 1;
@@ -224,7 +242,7 @@
     }, 0);
     const totalDtHours = parseFloat((totalDtMins / 60).toFixed(1));
 
-    const totalUpMins = Math.max(0, totalPlantOpMins - totalDtMins);
+    const totalUpMins = Math.max(0, totalPlantOpMins - totalWallClockDtMins);
     const hasData = records.length > 0;
     const availability = hasData 
       ? Math.min(100, Math.max(0, (totalUpMins / totalPlantOpMins) * 100))
@@ -1494,10 +1512,10 @@
       
       for (let day = 1; day <= 31; day++) {
         const dayStr = String(day).padStart(2, "0");
-        // Check incidents for area on this day
+        // Check incidents for area on this day (including ALL and multi-area incidents)
         const dayIncidents = allRecords.filter(r => {
           if (!r.issueDate) return false;
-          return r.issueDate.endsWith(`-${dayStr}`) && (r.area || "").trim() === area.trim();
+          return r.issueDate.endsWith(`-${dayStr}`) && obsRecordMatchesArea(r.area, area);
         });
 
         const dayDtMins = dayIncidents.reduce((acc, r) => acc + (parseInt(r.downtimeMinutes, 10) || 0), 0);
@@ -1813,12 +1831,16 @@
     };
   }
 
-  // Quick Date Range Presets
+  // Quick Date Range Presets (Local-date safe — avoids UTC midnight shift)
+  function formatLocalIsoDate(dt) {
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+  }
+
   function setQuickDatePreset(preset) {
     const now = new Date();
     const y = now.getFullYear();
     const m = String(now.getMonth() + 1).padStart(2, "0");
-    const d = String(now.getDate()).padStart(2, "0");
+    const todayStr = formatLocalIsoDate(now);
 
     const startInput = document.getElementById("dashboardStartDate");
     const endInput = document.getElementById("dashboardEndDate");
@@ -1826,19 +1848,18 @@
     const yearSelect = document.getElementById("dashboardYearFilter");
 
     if (preset === "today") {
-      const todayStr = `${y}-${m}-${d}`;
       if (startInput) startInput.value = todayStr;
       if (endInput) endInput.value = todayStr;
       if (monthSelect) monthSelect.value = "ALL";
     } else if (preset === "7d") {
-      const past7 = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-      if (startInput) startInput.value = past7.toISOString().split("T")[0];
-      if (endInput) endInput.value = `${y}-${m}-${d}`;
+      const past7 = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
+      if (startInput) startInput.value = formatLocalIsoDate(past7);
+      if (endInput) endInput.value = todayStr;
       if (monthSelect) monthSelect.value = "ALL";
     } else if (preset === "30d") {
-      const past30 = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-      if (startInput) startInput.value = past30.toISOString().split("T")[0];
-      if (endInput) endInput.value = `${y}-${m}-${d}`;
+      const past30 = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29);
+      if (startInput) startInput.value = formatLocalIsoDate(past30);
+      if (endInput) endInput.value = todayStr;
       if (monthSelect) monthSelect.value = "ALL";
     } else if (preset === "this-month") {
       if (startInput) startInput.value = "";

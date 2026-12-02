@@ -4,7 +4,9 @@ const {
   requireDb,
   setCorsHeaders,
   mapRowToRecord,
-  normalizeAreaName,
+  recordMatchesArea,
+  getPlantTodayParts,
+  calcUtcDaysInclusive,
   calculateAuthoritativeAvailability,
   calculateAuthoritativeClosureRate,
   calculateAuthoritativeMTTR
@@ -32,7 +34,6 @@ module.exports = async function handler(req, res) {
     if (startDate) query += `&date=gte.${encodeURIComponent(startDate)}`;
     if (endDate) query += `&date=lte.${encodeURIComponent(endDate)}`;
     if (month && month !== 'ALL' && !startDate && !endDate) query += `&date=like.${encodeURIComponent(month)}*`;
-    if (area && area !== 'ALL') query += `&area=eq.${encodeURIComponent(normalizeAreaName(area))}`;
 
     const sRes = await fetch(query, {
       method: 'GET',
@@ -46,32 +47,31 @@ module.exports = async function handler(req, res) {
     }
 
     const rows = await sRes.json();
-    const records = (Array.isArray(rows) ? rows : [])
+    let records = (Array.isArray(rows) ? rows : [])
       .filter(r => r && r.id !== 'SYS_CONFIG_MASTER_DATA')
       .map(mapRowToRecord);
+    if (area && area !== 'ALL') {
+      records = records.filter(r => recordMatchesArea(r.area, area));
+    }
     const hasRecords = records.length > 0;
 
-    // Check if the plant was operating during the period
+    // Check if the plant was operating during the period (in Plant Timezone)
     let periodDays = 0;
     if (startDate && endDate) {
-      const s = new Date(startDate);
-      const e = new Date(endDate);
-      periodDays = Math.max(1, Math.round((e - s) / (1000 * 60 * 60 * 24)) + 1);
+      periodDays = calcUtcDaysInclusive(startDate, endDate);
     } else if (month && month !== 'ALL') {
       const [y, m] = month.split('-').map(Number);
-      const totalDaysInMonth = new Date(y, m, 0).getDate();
-      const now = new Date();
-      if (y === now.getFullYear() && m === (now.getMonth() + 1)) {
-        periodDays = Math.min(totalDaysInMonth, Math.max(1, now.getDate()));
+      const totalDaysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+      const today = getPlantTodayParts();
+      if (y === today.year && m === today.month) {
+        periodDays = Math.min(totalDaysInMonth, Math.max(1, today.day));
       } else {
         periodDays = totalDaysInMonth;
       }
     } else if (hasRecords) {
       const dates = records.map(r => r.issueDate).filter(Boolean).sort();
       if (dates.length > 0) {
-        const s = new Date(dates[0]);
-        const e = new Date(dates[dates.length - 1]);
-        periodDays = Math.max(1, Math.round((e - s) / (1000 * 60 * 60 * 24)) + 1);
+        periodDays = calcUtcDaysInclusive(dates[0], dates[dates.length - 1]);
       }
     }
 
