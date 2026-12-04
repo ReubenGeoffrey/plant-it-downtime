@@ -6,6 +6,7 @@ const {
   mapRowToRecord,
   recordMatchesArea,
   getPlantTodayParts,
+  isRealCalendarDate,
   calcUtcDaysInclusive,
   calculateAuthoritativeAvailability,
   calculateAuthoritativeClosureRate,
@@ -30,14 +31,27 @@ module.exports = async function handler(req, res) {
   try {
     const { month, year, startDate, endDate, area } = req.query || {};
 
-    let query = `${SUPABASE_URL}/rest/v1/incidents?select=*&id=neq.SYS_CONFIG_MASTER_DATA`;
-    if (startDate) query += `&date=gte.${encodeURIComponent(startDate)}`;
-    if (endDate) query += `&date=lte.${encodeURIComponent(endDate)}`;
-    if (month && month !== 'ALL' && !startDate && !endDate) query += `&date=like.${encodeURIComponent(month)}*`;
+    if (month && month !== 'ALL' && !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(month).trim())) {
+      return res.status(400).json({ error: 'Invalid month filter. Expected YYYY-MM.' });
+    }
+    if (startDate && !isRealCalendarDate(startDate)) {
+      return res.status(400).json({ error: 'Invalid startDate filter. Expected valid YYYY-MM-DD.' });
+    }
+    if (endDate && !isRealCalendarDate(endDate)) {
+      return res.status(400).json({ error: 'Invalid endDate filter. Expected valid YYYY-MM-DD.' });
+    }
+    if (startDate && endDate && String(endDate).trim() < String(startDate).trim()) {
+      return res.status(400).json({ error: 'endDate cannot be earlier than startDate.' });
+    }
+
+    let query = `${SUPABASE_URL}/rest/v1/incidents?select=*&id=neq.SYS_CONFIG_MASTER_DATA&limit=5000`;
+    if (startDate) query += `&date=gte.${encodeURIComponent(String(startDate).trim())}`;
+    if (endDate) query += `&date=lte.${encodeURIComponent(String(endDate).trim())}`;
+    if (month && month !== 'ALL' && !startDate && !endDate) query += `&date=like.${encodeURIComponent(String(month).trim())}*`;
 
     const sRes = await fetch(query, {
       method: 'GET',
-      headers: dbHeaders()
+      headers: dbHeaders({ 'Range-Unit': 'items', 'Range': '0-4999' })
     });
 
     if (!sRes.ok) {

@@ -20,35 +20,22 @@
   <!-- Three.js for 3D Visualizer Studio (Local with CDN fallback) -->
   <script defer src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js" integrity="sha384-qOkzR5Ke/XkQxuGVJ9hpFEpDlcoLtWwVYhnJf06cLIZa2vaIptSqaubivErzmD5O" crossorigin="anonymous"></script>
   
-  <!-- ExcelJS & FileSaver for Rich Premium Styled Excel Export (Local with CDN fallback) -->
+  <!-- ExcelJS & FileSaver for Rich Premium Styled Excel Export (Locally Bundled) -->
   <script src="exceljs.min.js"></script>
   <script src="FileSaver.min.js"></script>
-  <script>
-    if (typeof ExcelJS === "undefined") {
-      document.write('<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"><\\/script>');
-    }
-    if (typeof saveAs === "undefined") {
-      document.write('<script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"><\\/script>');
-    }
-  </script>
   
-  <!-- SheetJS for Fallback -->
-  <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous"></script>
+  <!-- SheetJS 0.20.3 (Patched against CVE-2023-30533 & CVE-2024-22363) with Subresource Integrity -->
+  <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT" crossorigin="anonymous"></script>
   
-  <!-- Supabase Cloud SDK v2 & Data Layer (Local with CDN fallback) -->
+  <!-- Supabase Cloud SDK v2 & Data Layer (Locally Bundled) -->
   <script src="supabase.min.js"></script>
-  <script>
-    if (typeof supabase === "undefined") {
-      document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"><\\/script>');
-    }
-  </script>
-  <script src="supabase-client.js?v=3.6"></script>
+  <script src="supabase-client.js?v=3.7"></script>
 
-  <!-- Firebase Cloud SDK v10 (Firestore & Auth for Google AI Studio / Cloud Deployments) -->
-  <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
-  <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
-  <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
-  <script defer src="firebase-client.js?v=1.1"></script>
+  <!-- Firebase Cloud SDK v10 (Pinned with Subresource Integrity) -->
+  <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js" integrity="sha384-4gq9w/AGf72FXdNQ3Kn3EqWP7633NbCMjpYHt8YCZyXf23o2opcuAr4cif41tLrC" crossorigin="anonymous"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js" integrity="sha384-xtdq4MQqPj1dB5DQsuw9O7dh4kHhMP/Wp5u8O1jiaWiou13ZfJIgiccjtVK2pBhL" crossorigin="anonymous"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js" integrity="sha384-Qgqc/HETq5lqJnRDqWnV1AZGw3pgMYNUVaqLLN1W/55XuWK94epwbCQrOvdoh1Zo" crossorigin="anonymous"></script>
+  <script defer src="firebase-client.js?v=1.2"></script>
   
   <!-- Custom Yokohama Theme Stylesheet & Observability Design Tokens -->
   <link rel="stylesheet" href="tokens.css?v=1.0">
@@ -2870,7 +2857,7 @@
   </footer>
 
   <!-- Application Logic -->
-  <script src="app.js?v=7.0"></script>
+  <script src="app.js?v=7.1"></script>
   <!-- Enterprise Observability & Advanced Visualizations Engine -->
   <script src="observability-dashboard.js?v=1.0"></script>
 

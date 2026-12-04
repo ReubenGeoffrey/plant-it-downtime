@@ -14,3 +14,12 @@ tmp_test.js
 full-audit-code.txt
 .env*
 playwright.config.mjs
+project-documentation
+sample-import.json
+template_import_2.json
+machines-master.json
+machines_data.json
+default_chart_assets.json
+*.pdf
+*.pptx
+*.xlsx

@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const {
   SUPABASE_URL,
   dbHeaders,
@@ -8,9 +9,43 @@ const {
   mapRecordToRow,
   recordMatchesArea,
   getPlantTodayParts,
+  isRealCalendarDate,
   isMissingColumnError
 } = require('./utils');
 const { requireSessionAuth } = require('./session');
+
+async function allocateNextServerIncidentId(year, useRandomFallback = false) {
+  const safeYear = /^\d{4}$/.test(String(year || '')) ? String(year) : String(getPlantTodayParts().year);
+  if (useRandomFallback) {
+    return `YOKO-DT-${safeYear}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  }
+  try {
+    const prefix = `YOKO-DT-${safeYear}-`;
+    const qRes = await fetch(
+      `${SUPABASE_URL}/rest/v1/incidents?select=id&id=like.${encodeURIComponent(prefix)}*&limit=5000`,
+      {
+        method: 'GET',
+        headers: dbHeaders({ 'Range-Unit': 'items', 'Range': '0-4999' })
+      }
+    );
+    if (qRes.ok) {
+      const rows = await qRes.json();
+      let maxSeq = 0;
+      if (Array.isArray(rows)) {
+        rows.forEach(r => {
+          if (r && typeof r.id === 'string' && r.id.startsWith(prefix)) {
+            const numPart = parseInt(r.id.slice(prefix.length), 10);
+            if (!isNaN(numPart) && /^\d+$/.test(r.id.slice(prefix.length)) && numPart > maxSeq) {
+              maxSeq = numPart;
+            }
+          }
+        });
+      }
+      return `${prefix}${String(maxSeq + 1).padStart(3, '0')}`;
+    }
+  } catch (e) {}
+  return `YOKO-DT-${safeYear}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+}
 
 async function postOrPatchWithSchemaFallback(url, method, headers, extendedPayload, basePayload) {
   let res = await fetch(url, { method, headers, body: JSON.stringify(extendedPayload) });
@@ -31,24 +66,37 @@ module.exports = async function handler(req, res) {
     return res.status(200).end();
   }
 
-  // 1. GET /api/incidents (List / Filter incidents - Authenticated)
+  // 1. GET /api/incidents (List / Filter incidents - Supervisor & Admin only; Operator is entry-only)
   if (req.method === 'GET') {
-    const user = await requireSessionAuth(req, res, ['operator', 'supervisor', 'admin']);
-    if (!user) return; // 401 sent
+    const user = await requireSessionAuth(req, res, ['supervisor', 'admin']);
+    if (!user) return; // 401/403 sent
     if (!requireDb(res)) return;
 
     try {
       const { month, year, startDate, endDate, area, status } = req.query || {};
 
-      let query = `${SUPABASE_URL}/rest/v1/incidents?select=*&id=neq.SYS_CONFIG_MASTER_DATA&order=date.desc,id.desc`;
-      if (startDate) query += `&date=gte.${encodeURIComponent(startDate)}`;
-      if (endDate) query += `&date=lte.${encodeURIComponent(endDate)}`;
-      if (month && month !== 'ALL' && !startDate && !endDate) query += `&date=like.${encodeURIComponent(month)}*`;
-      if (status && status !== 'ALL') query += `&status=eq.${encodeURIComponent(status)}`;
+      if (month && month !== 'ALL' && !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(month).trim())) {
+        return res.status(400).json({ error: 'Invalid month filter. Expected YYYY-MM.' });
+      }
+      if (startDate && !isRealCalendarDate(startDate)) {
+        return res.status(400).json({ error: 'Invalid startDate filter. Expected valid YYYY-MM-DD.' });
+      }
+      if (endDate && !isRealCalendarDate(endDate)) {
+        return res.status(400).json({ error: 'Invalid endDate filter. Expected valid YYYY-MM-DD.' });
+      }
+      if (startDate && endDate && String(endDate).trim() < String(startDate).trim()) {
+        return res.status(400).json({ error: 'endDate cannot be earlier than startDate.' });
+      }
+
+      let query = `${SUPABASE_URL}/rest/v1/incidents?select=*&id=neq.SYS_CONFIG_MASTER_DATA&order=date.desc,id.desc&limit=5000`;
+      if (startDate) query += `&date=gte.${encodeURIComponent(String(startDate).trim())}`;
+      if (endDate) query += `&date=lte.${encodeURIComponent(String(endDate).trim())}`;
+      if (month && month !== 'ALL' && !startDate && !endDate) query += `&date=like.${encodeURIComponent(String(month).trim())}*`;
+      if (status && status !== 'ALL') query += `&status=eq.${encodeURIComponent(String(status).trim())}`;
 
       const sRes = await fetch(query, {
         method: 'GET',
-        headers: dbHeaders()
+        headers: dbHeaders({ 'Range-Unit': 'items', 'Range': '0-4999' })
       });
 
       if (!sRes.ok) {
@@ -246,26 +294,42 @@ module.exports = async function handler(req, res) {
         }
       }
 
-      // Generate ID if missing
+      // Generate collision-safe ID if missing, and auto-reallocate on primary-key collision
+      const idYear = rec.issueDate ? rec.issueDate.substring(0, 4) : getPlantTodayParts().year;
       if (!rec.id) {
-        const y = rec.issueDate ? rec.issueDate.substring(0, 4) : getPlantTodayParts().year;
-        const rand = Math.floor(100 + Math.random() * 900);
-        rec.id = `YOKO-DT-${y}-${rand}`;
+        rec.id = await allocateNextServerIncidentId(idYear, false);
       }
 
-      const extRow = mapRecordToRow(rec, true);
-      const baseRow = mapRecordToRow(rec, false);
+      const insertHeaders = dbHeaders({
+        'Content-Type': 'application/json',
+        'Prefer': 'return=representation'
+      });
 
-      const { res: insRes, errText: insErr } = await postOrPatchWithSchemaFallback(
-        `${SUPABASE_URL}/rest/v1/incidents`,
-        'POST',
-        dbHeaders({
-          'Content-Type': 'application/json',
-          'Prefer': 'return=representation'
-        }),
-        extRow,
-        baseRow
-      );
+      let insRes = null;
+      let insErr = '';
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const extRow = mapRecordToRow(rec, true);
+        const baseRow = mapRecordToRow(rec, false);
+        const attemptOut = await postOrPatchWithSchemaFallback(
+          `${SUPABASE_URL}/rest/v1/incidents`,
+          'POST',
+          insertHeaders,
+          extRow,
+          baseRow
+        );
+        insRes = attemptOut.res;
+        insErr = attemptOut.errText;
+
+        const isPkConflict = !insRes.ok && (
+          insRes.status === 409 ||
+          String(insErr).includes('23505') ||
+          String(insErr).toLowerCase().includes('duplicate key')
+        );
+        if (!isPkConflict || attempt === 2) {
+          break;
+        }
+        rec.id = await allocateNextServerIncidentId(idYear, attempt >= 1);
+      }
 
       if (!insRes.ok) {
         console.error('[Incidents] Single insert failed:', insRes.status, insErr);

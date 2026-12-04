@@ -5,6 +5,11 @@ const {
   setCorsHeaders
 } = require('./utils');
 const { requireSessionAuth } = require('./session');
+const {
+  DEFAULT_MACHINES,
+  DEFAULT_PROCESSES,
+  SAMPLE_IMPORT_RECORDS
+} = require('./_plant-defaults');
 
 // Default plant master constants
 const DEFAULT_AREAS = [
@@ -26,16 +31,20 @@ const DEFAULT_TECHNICIANS = [
   "Pardhu", "Ramesh Kumar", "Karthik V", "MELSS Team", "ATC IT Team"
 ];
 
-let currentMasterData = {
-  machines: [],
-  areas: [...DEFAULT_AREAS],
-  processes: [],
-  categories: [...DEFAULT_CATEGORIES],
-  natures: [...DEFAULT_NATURES],
-  responsibilities: [...DEFAULT_RESPONSIBILITIES],
-  technicians: [...DEFAULT_TECHNICIANS],
-  updatedAt: new Date().toISOString()
-};
+function buildDefaultMasterData() {
+  return {
+    machines: DEFAULT_MACHINES.map(m => ({ ...m })),
+    areas: [...DEFAULT_AREAS],
+    processes: [...DEFAULT_PROCESSES],
+    categories: [...DEFAULT_CATEGORIES],
+    natures: [...DEFAULT_NATURES],
+    responsibilities: [...DEFAULT_RESPONSIBILITIES],
+    technicians: [...DEFAULT_TECHNICIANS],
+    updatedAt: '2026-01-01T00:00:00.000Z'
+  };
+}
+
+let currentMasterData = buildDefaultMasterData();
 
 function sanitizeStringList(list) {
   if (!Array.isArray(list)) return null;
@@ -86,21 +95,41 @@ module.exports = async function handler(req, res) {
         method: 'GET',
         headers: dbHeaders()
       });
-      if (sRes.ok) {
-        const rows = await sRes.json();
-        if (Array.isArray(rows) && rows.length > 0 && rows[0].issue_details) {
-          const stored = JSON.parse(rows[0].issue_details);
-          if (stored && typeof stored === 'object') {
-            currentMasterData = { ...currentMasterData, ...stored };
-            return res.status(200).json(currentMasterData);
-          }
+      if (!sRes.ok) {
+        const errText = await sRes.text().catch(() => '');
+        console.error('[MasterData] Supabase fetch error:', sRes.status, errText);
+        return res.status(502).json({ error: 'Failed to fetch master data from database' });
+      }
+
+      const resolved = buildDefaultMasterData();
+      const rows = await sRes.json();
+      if (Array.isArray(rows) && rows.length > 0 && rows[0].issue_details) {
+        const stored = JSON.parse(rows[0].issue_details);
+        if (stored && typeof stored === 'object') {
+          if (Array.isArray(stored.machines) && stored.machines.length > 0) resolved.machines = stored.machines;
+          if (Array.isArray(stored.areas) && stored.areas.length > 0) resolved.areas = stored.areas;
+          if (Array.isArray(stored.processes) && stored.processes.length > 0) resolved.processes = stored.processes;
+          if (Array.isArray(stored.categories) && stored.categories.length > 0) resolved.categories = stored.categories;
+          if (Array.isArray(stored.natures) && stored.natures.length > 0) resolved.natures = stored.natures;
+          if (Array.isArray(stored.responsibilities) && stored.responsibilities.length > 0) resolved.responsibilities = stored.responsibilities;
+          if (Array.isArray(stored.technicians) && stored.technicians.length > 0) resolved.technicians = stored.technicians;
+          if (stored.updatedAt) resolved.updatedAt = stored.updatedAt;
         }
       }
+
+      currentMasterData = resolved;
+      const responsePayload = {
+        ...resolved,
+        defaultMachines: DEFAULT_MACHINES
+      };
+      if (String(req.query?.include || '').toLowerCase() === 'sample' && ['supervisor', 'admin'].includes(user.roleSlug)) {
+        responsePayload.sampleImport = SAMPLE_IMPORT_RECORDS;
+      }
+      return res.status(200).json(responsePayload);
     } catch (e) {
       console.error('[MasterData] Failed to fetch master data from Supabase:', e);
+      return res.status(502).json({ error: 'Failed to fetch master data from database' });
     }
-
-    return res.status(200).json(currentMasterData);
   }
 
   // 2. PUT /api/master-data (Admin only)
@@ -118,14 +147,18 @@ module.exports = async function handler(req, res) {
     const sanitizedResponsibilities = sanitizeStringList(body.responsibilities);
     const sanitizedTechnicians = sanitizeStringList(body.technicians);
 
-    if (sanitizedMachines) currentMasterData.machines = sanitizedMachines;
-    if (sanitizedAreas && sanitizedAreas.length > 0) currentMasterData.areas = sanitizedAreas;
-    if (sanitizedProcesses) currentMasterData.processes = sanitizedProcesses;
-    if (sanitizedCategories && sanitizedCategories.length > 0) currentMasterData.categories = sanitizedCategories;
-    if (sanitizedNatures && sanitizedNatures.length > 0) currentMasterData.natures = sanitizedNatures;
-    if (sanitizedResponsibilities && sanitizedResponsibilities.length > 0) currentMasterData.responsibilities = sanitizedResponsibilities;
-    if (sanitizedTechnicians && sanitizedTechnicians.length > 0) currentMasterData.technicians = sanitizedTechnicians;
-    currentMasterData.updatedAt = new Date().toISOString();
+    const nextMasterData = {
+      ...buildDefaultMasterData(),
+      ...currentMasterData
+    };
+    if (sanitizedMachines) nextMasterData.machines = sanitizedMachines;
+    if (sanitizedAreas && sanitizedAreas.length > 0) nextMasterData.areas = sanitizedAreas;
+    if (sanitizedProcesses) nextMasterData.processes = sanitizedProcesses;
+    if (sanitizedCategories && sanitizedCategories.length > 0) nextMasterData.categories = sanitizedCategories;
+    if (sanitizedNatures && sanitizedNatures.length > 0) nextMasterData.natures = sanitizedNatures;
+    if (sanitizedResponsibilities && sanitizedResponsibilities.length > 0) nextMasterData.responsibilities = sanitizedResponsibilities;
+    if (sanitizedTechnicians && sanitizedTechnicians.length > 0) nextMasterData.technicians = sanitizedTechnicians;
+    nextMasterData.updatedAt = new Date().toISOString();
 
     try {
       // Upsert to Supabase
@@ -141,7 +174,7 @@ module.exports = async function handler(req, res) {
         affected_machines: 1,
         total_downtime_minutes: 0,
         category: 'System',
-        issue_details: JSON.stringify(currentMasterData),
+        issue_details: JSON.stringify(nextMasterData),
         action_plan: 'Automatic Cloud Synchronization of Plant Master Registry',
         responsibility: 'ATC',
         responsible_person: admin.displayName || admin.username || 'Administrator',
@@ -167,13 +200,14 @@ module.exports = async function handler(req, res) {
       return res.status(500).json({ error: 'Failed to save master data configuration' });
     }
 
+    currentMasterData = nextMasterData;
     return res.status(200).json({
       message: 'Master data configuration saved to Supabase successfully by Administrator',
-      data: currentMasterData,
+      data: nextMasterData,
       audit: {
         action: 'UPDATE_MASTER_DATA',
         performedBy: admin.username,
-        timestamp: currentMasterData.updatedAt
+        timestamp: nextMasterData.updatedAt
       }
     });
   }

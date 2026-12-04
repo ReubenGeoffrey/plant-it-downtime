@@ -15,6 +15,7 @@ const {
   checkAccountLockout,
   recordFailedAttempt,
   clearAccountLockout,
+  clearAccountLockoutPrefix,
   createServerSession,
   revokeSessionByCookie,
   getOptionalSessionUser,
@@ -35,9 +36,14 @@ const DUMMY_HASH = bcrypt.hashSync('timing-equalizer-not-a-password', 10);
 
 async function listAllSupabaseAuthUsers() {
   if (!supabaseAdmin) return [];
-  const { data, error } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 200 });
-  if (error || !data || !Array.isArray(data.users)) return [];
-  return data.users;
+  const allUsers = [];
+  for (let page = 1; page <= 10; page++) {
+    const { data, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 200 });
+    if (error || !data || !Array.isArray(data.users) || data.users.length === 0) break;
+    allUsers.push(...data.users);
+    if (data.users.length < 200) break;
+  }
+  return allUsers;
 }
 
 async function findSupabaseAuthUser({ email, username, role }) {
@@ -118,7 +124,8 @@ module.exports = async function handler(req, res) {
 
       const cleanUser = identifier.includes('@') ? identifier.split('@')[0] : identifier;
       const clientIp = getClientIp(req);
-      const acctKey = `acct:${cleanUser}`;
+      // Scope account lockout to (account, IP) pair to prevent remote lockout DoS of plant admins
+      const acctKey = `acct:${cleanUser}:ip:${clientIp}`;
       const ipKey = `ip:${clientIp}`;
 
       const [acctLock, ipLock] = await Promise.all([
@@ -307,6 +314,7 @@ module.exports = async function handler(req, res) {
 
       // Update or create target user in Supabase Auth (auth.users)
       let targetAuthUser = allAuthUsers.find(u => String(u.app_metadata?.role || '').toLowerCase() === targetRoleSlug);
+      const previousUsername = String(targetAuthUser?.app_metadata?.username || '').toLowerCase();
       if (targetAuthUser) {
         const authUpdates = {
           email: newEmail,
@@ -368,8 +376,11 @@ module.exports = async function handler(req, res) {
         .eq('user_id', targetAuthUser.id)
         .is('revoked_at', null);
 
-      // Clear any lockout on the updated username
-      await clearAccountLockout(`acct:${cleanUsername}`);
+      // Clear any lockouts on both the new and previous username
+      await clearAccountLockoutPrefix(`acct:${cleanUsername}`);
+      if (previousUsername && previousUsername !== cleanUsername) {
+        await clearAccountLockoutPrefix(`acct:${previousUsername}`);
+      }
 
       // If Admin updated their own ADMIN account, rotate to a fresh HttpOnly session cookie seamlessly
       if (targetRoleSlug === 'admin') {

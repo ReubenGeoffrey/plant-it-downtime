@@ -37,11 +37,20 @@ function setCorsHeaders(res) {
 
 function getClientIp(req) {
   const headers = (req && req.headers) || {};
-  const realIp = headers['x-real-ip'];
-  if (realIp) return String(realIp).trim();
-  const forwarded = headers['x-forwarded-for'];
-  if (forwarded) return String(forwarded).split(',')[0].trim();
-  return (req && req.socket && req.socket.remoteAddress) || '0.0.0.0';
+  if (process.env.VERCEL) {
+    const vercelIp = headers['x-vercel-forwarded-for'];
+    if (vercelIp) return String(vercelIp).split(',')[0].trim();
+    const forwarded = headers['x-forwarded-for'];
+    if (forwarded) return String(forwarded).split(',')[0].trim();
+    return (req && req.socket && req.socket.remoteAddress) || '0.0.0.0';
+  }
+  if (process.env.TRUST_PROXY === '1') {
+    const forwarded = headers['x-forwarded-for'];
+    if (forwarded) return String(forwarded).split(',')[0].trim();
+    const realIp = headers['x-real-ip'];
+    if (realIp) return String(realIp).trim();
+  }
+  return (req && req.socket && req.socket.remoteAddress) || '127.0.0.1';
 }
 
 function sha256(text) {

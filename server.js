@@ -14,7 +14,7 @@ const PORT = process.env.PORT || 8080;
 const PUBLIC_DIR = path.resolve(__dirname);
 const MAX_BODY_BYTES = 5 * 1024 * 1024; // 5 MB cap
 
-const CSP_HEADER = "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src 'self' data: blob:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests";
+const CSP_HEADER = "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://cdn.sheetjs.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src 'self' data: blob:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests";
 
 const SECURITY_HEADERS = {
   'Content-Security-Policy': CSP_HEADER,
@@ -27,8 +27,20 @@ const SECURITY_HEADERS = {
   'X-XSS-Protection': '0'
 };
 
-const BLOCKED_FIRST_SEGMENTS = new Set(['api', 'tests', 'docs', 'node_modules', 'src-tauri']);
-const BLOCKED_BASENAMES = new Set(['server.js', 'package.json', 'package-lock.json', 'vercel.json']);
+const BLOCKED_FIRST_SEGMENTS = new Set(['api', 'tests', 'docs', 'node_modules', 'src-tauri', 'project-documentation']);
+const BLOCKED_BASENAMES = new Set([
+  'server.js',
+  'package.json',
+  'package-lock.json',
+  'vercel.json',
+  'sample-import.json',
+  'template_import_2.json',
+  'machines-master.json',
+  'machines_data.json',
+  'default_chart_assets.json',
+  'playwright.config.mjs',
+  'update_app_js.py'
+]);
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=UTF-8',
@@ -127,11 +139,16 @@ const server = http.createServer(async (req, res) => {
       req.on('end', async () => {
         if (tooLarge || res.writableEnded) return;
         const rawBody = Buffer.concat(chunks).toString('utf8');
-        if (rawBody) {
+        const ct = String(req.headers['content-type'] || '').toLowerCase();
+        const isFormContentType =
+          ct.startsWith('text/plain') ||
+          ct.startsWith('application/x-www-form-urlencoded') ||
+          ct.startsWith('multipart/form-data');
+        if (rawBody && !isFormContentType && (!ct || ct.includes('application/json'))) {
           try {
             req.body = JSON.parse(rawBody);
           } catch (e) {
-            req.body = rawBody;
+            req.body = {};
           }
         } else {
           req.body = {};

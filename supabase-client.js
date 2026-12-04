@@ -162,7 +162,15 @@ async function upsertCloudIncident(record) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(record)
       });
-      if (res.ok) return true;
+      if (res.ok) {
+        try {
+          const saved = await res.json();
+          if (saved && saved.data && saved.data.id && record && typeof record === 'object') {
+            record.id = saved.data.id;
+          }
+        } catch (e) {}
+        return true;
+      }
       if (res.status === 401) {
         emitClientAuthExpired();
         return false;

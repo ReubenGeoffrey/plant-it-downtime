@@ -127,11 +127,13 @@ function verifyCsrfOrigin(req, res) {
   }
 
   const origin = req?.headers?.origin;
+  const referer = req?.headers?.referer;
   const host = req?.headers?.['x-forwarded-host'] || req?.headers?.host;
-  if (origin && host) {
+  const targetHost = host ? String(host).split(',')[0].trim().toLowerCase() : '';
+
+  if (origin && targetHost) {
     try {
       const originHost = new URL(origin).host.toLowerCase();
-      const targetHost = String(host).split(',')[0].trim().toLowerCase();
       if (originHost !== targetHost) {
         res.status(403).json({ error: 'Cross-origin request blocked' });
         return false;
@@ -140,7 +142,31 @@ function verifyCsrfOrigin(req, res) {
       res.status(403).json({ error: 'Invalid Origin header' });
       return false;
     }
+  } else if (!origin && referer && targetHost) {
+    try {
+      const refHost = new URL(referer).host.toLowerCase();
+      if (refHost !== targetHost) {
+        res.status(403).json({ error: 'Cross-origin Referer blocked' });
+        return false;
+      }
+    } catch (e) {
+      res.status(403).json({ error: 'Invalid Referer header' });
+      return false;
+    }
   }
+
+  if (method === 'POST' || method === 'PUT') {
+    const ct = String(req?.headers?.['content-type'] || '').toLowerCase();
+    if (
+      ct.startsWith('application/x-www-form-urlencoded') ||
+      ct.startsWith('multipart/form-data') ||
+      ct.startsWith('text/plain')
+    ) {
+      res.status(403).json({ error: 'Unsupported Content-Type for JSON endpoint' });
+      return false;
+    }
+  }
+
   return true;
 }
 
@@ -169,68 +195,112 @@ function buildClientUserObject(userId, username, roleSlug, displayName) {
   };
 }
 
+// In-process per-key async mutex to prevent concurrent TOCTOU races on warm instances
+const lockoutMutexChains = new Map();
+function withLockoutMutex(key, fn) {
+  const prev = lockoutMutexChains.get(key) || Promise.resolve();
+  const next = prev.then(fn, fn);
+  const cleanup = next.finally(() => {
+    if (lockoutMutexChains.get(key) === cleanup) {
+      lockoutMutexChains.delete(key);
+    }
+  });
+  lockoutMutexChains.set(key, cleanup);
+  return next;
+}
+
 // Persistent 5-attempt lockout in public.auth_lockouts
 async function checkAccountLockout(identifier) {
   if (!supabaseAdmin) return { locked: false };
-  const { data, error } = await supabaseAdmin
-    .from('auth_lockouts')
-    .select('identifier, failed_attempts, first_failed_at, locked_until')
-    .eq('identifier', identifier)
-    .maybeSingle();
+  return withLockoutMutex(identifier, async () => {
+    const { data, error } = await supabaseAdmin
+      .from('auth_lockouts')
+      .select('identifier, failed_attempts, first_failed_at, locked_until')
+      .eq('identifier', identifier)
+      .maybeSingle();
 
-  if (error || !data) return { locked: false };
+    if (error || !data) return { locked: false };
 
-  const now = Date.now();
-  if (data.locked_until) {
-    const lockedUntilMs = new Date(data.locked_until).getTime();
-    if (lockedUntilMs > now) {
-      return {
-        locked: true,
-        retryAfter: Math.max(1, Math.ceil((lockedUntilMs - now) / 1000)),
-        failedAttempts: data.failed_attempts
-      };
+    const now = Date.now();
+    if (data.locked_until) {
+      const lockedUntilMs = new Date(data.locked_until).getTime();
+      if (lockedUntilMs > now) {
+        return {
+          locked: true,
+          retryAfter: Math.max(1, Math.ceil((lockedUntilMs - now) / 1000)),
+          failedAttempts: data.failed_attempts
+        };
+      }
     }
-  }
 
-  const firstFailedMs = data.first_failed_at ? new Date(data.first_failed_at).getTime() : 0;
-  if (!firstFailedMs || (now - firstFailedMs > LOCKOUT_WINDOW_MS)) {
-    await supabaseAdmin.from('auth_lockouts').delete().eq('identifier', identifier);
-  }
-  return { locked: false };
+    const firstFailedMs = data.first_failed_at ? new Date(data.first_failed_at).getTime() : 0;
+    if (!firstFailedMs || (now - firstFailedMs > LOCKOUT_WINDOW_MS)) {
+      await supabaseAdmin.from('auth_lockouts').delete().eq('identifier', identifier);
+    }
+    return { locked: false };
+  });
 }
 
 async function recordFailedAttempt(identifier, maxAttempts = MAX_FAILED_ATTEMPTS) {
   if (!supabaseAdmin) return { failedAttempts: 1, locked: false, retryAfter: 0 };
 
-  const now = new Date();
-  const { data } = await supabaseAdmin
-    .from('auth_lockouts')
-    .select('identifier, failed_attempts, first_failed_at, locked_until')
-    .eq('identifier', identifier)
-    .maybeSingle();
+  return withLockoutMutex(identifier, async () => {
+    // Prefer atomic Postgres RPC when available
+    try {
+      const rpcRes = await supabaseAdmin.rpc('increment_auth_lockout', {
+        p_identifier: identifier,
+        p_window_ms: LOCKOUT_WINDOW_MS,
+        p_max_attempts: maxAttempts
+      });
+      if (!rpcRes.error && rpcRes.data) {
+        const row = Array.isArray(rpcRes.data) ? rpcRes.data[0] : rpcRes.data;
+        if (row && typeof row.failed_attempts === 'number') {
+          const lockedUntilMs = row.locked_until ? new Date(row.locked_until).getTime() : 0;
+          const isLocked = lockedUntilMs > Date.now();
+          const retryAfter = isLocked ? Math.max(1, Math.ceil((lockedUntilMs - Date.now()) / 1000)) : 0;
+          return { failedAttempts: row.failed_attempts, locked: isLocked, retryAfter };
+        }
+      }
+    } catch (rpcErr) {}
 
-  const firstMs = data?.first_failed_at ? new Date(data.first_failed_at).getTime() : 0;
-  const windowExpired = !data || !firstMs || (now.getTime() - firstMs > LOCKOUT_WINDOW_MS);
+    const now = new Date();
+    const { data } = await supabaseAdmin
+      .from('auth_lockouts')
+      .select('identifier, failed_attempts, first_failed_at, locked_until')
+      .eq('identifier', identifier)
+      .maybeSingle();
 
-  const nextCount = windowExpired ? 1 : ((Number(data.failed_attempts) || 0) + 1);
-  const firstFailedAt = windowExpired ? now.toISOString() : data.first_failed_at;
-  const isLocked = nextCount >= maxAttempts;
-  const lockedUntil = isLocked ? new Date(now.getTime() + LOCKOUT_WINDOW_MS).toISOString() : null;
-  const retryAfter = isLocked ? Math.ceil(LOCKOUT_WINDOW_MS / 1000) : 0;
+    const firstMs = data?.first_failed_at ? new Date(data.first_failed_at).getTime() : 0;
+    const windowExpired = !data || !firstMs || (now.getTime() - firstMs > LOCKOUT_WINDOW_MS);
 
-  await supabaseAdmin.from('auth_lockouts').upsert({
-    identifier,
-    failed_attempts: nextCount,
-    first_failed_at: firstFailedAt,
-    locked_until: lockedUntil
+    const nextCount = windowExpired ? 1 : ((Number(data.failed_attempts) || 0) + 1);
+    const firstFailedAt = windowExpired ? now.toISOString() : data.first_failed_at;
+    const isLocked = nextCount >= maxAttempts;
+    const lockedUntil = isLocked ? new Date(now.getTime() + LOCKOUT_WINDOW_MS).toISOString() : null;
+    const retryAfter = isLocked ? Math.ceil(LOCKOUT_WINDOW_MS / 1000) : 0;
+
+    await supabaseAdmin.from('auth_lockouts').upsert({
+      identifier,
+      failed_attempts: nextCount,
+      first_failed_at: firstFailedAt,
+      locked_until: lockedUntil
+    });
+
+    return { failedAttempts: nextCount, locked: isLocked, retryAfter };
   });
-
-  return { failedAttempts: nextCount, locked: isLocked, retryAfter };
 }
 
 async function clearAccountLockout(identifier) {
   if (!supabaseAdmin) return;
-  await supabaseAdmin.from('auth_lockouts').delete().eq('identifier', identifier);
+  return withLockoutMutex(identifier, async () => {
+    await supabaseAdmin.from('auth_lockouts').delete().eq('identifier', identifier);
+  });
+}
+
+async function clearAccountLockoutPrefix(prefix) {
+  if (!supabaseAdmin || !prefix) return;
+  const escaped = String(prefix).replace(/[%_]/g, '\\$&');
+  await supabaseAdmin.from('auth_lockouts').delete().ilike('identifier', `${escaped}%`);
 }
 
 // Create an 8-hour server-side revocable session in public.auth_sessions + set HttpOnly cookie
@@ -380,6 +450,8 @@ module.exports = {
   checkAccountLockout,
   recordFailedAttempt,
   clearAccountLockout,
+  clearAccountLockoutPrefix,
+  withLockoutMutex,
   createServerSession,
   revokeSessionByCookie,
   getOptionalSessionUser,

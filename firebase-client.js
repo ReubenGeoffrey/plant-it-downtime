@@ -20,22 +20,13 @@
   function getStoredFirebaseConfig() {
     if (typeof window === 'undefined') return null;
 
-    // 1. Injected by Google AI Studio / hosting environment
+    // Only accept explicit host-injected Firebase configuration (never untrusted localStorage)
     if (window.firebaseConfig && typeof window.firebaseConfig === 'object' && window.firebaseConfig.projectId) {
       return window.firebaseConfig;
     }
     if (window.FIREBASE_CONFIG && typeof window.FIREBASE_CONFIG === 'object' && window.FIREBASE_CONFIG.projectId) {
       return window.FIREBASE_CONFIG;
     }
-
-    // 2. Saved in localStorage
-    try {
-      const stored = localStorage.getItem('YOKOHAMA_FIREBASE_CONFIG');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (parsed && parsed.projectId) return parsed;
-      }
-    } catch (e) {}
 
     return null;
   }

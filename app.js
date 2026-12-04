@@ -69,25 +69,32 @@ window.INITIAL_MACHINES_BACKUP = INITIAL_MACHINES_BACKUP;
 
 async function loadMachinesMasterAsync() {
   if (INITIAL_MACHINES_BACKUP && INITIAL_MACHINES_BACKUP.length > 0) return INITIAL_MACHINES_BACKUP;
-  try {
-    const res = await fetch('machines-master.json');
-    if (res.ok) {
-      INITIAL_MACHINES_BACKUP = await res.json();
-      window.INITIAL_MACHINES_BACKUP = INITIAL_MACHINES_BACKUP;
-      if (!YOKOHAMA_MACHINES || YOKOHAMA_MACHINES.length === 0) {
-        YOKOHAMA_MACHINES = [...INITIAL_MACHINES_BACKUP];
-        window.YOKOHAMA_MACHINES = YOKOHAMA_MACHINES;
+  const isAuthed = (typeof window !== 'undefined' && window.__yokohamaAuthenticated) || (typeof currentSessionUser !== 'undefined' && Boolean(currentSessionUser));
+  if (isAuthed && typeof fetch === 'function') {
+    try {
+      const res = await fetch('/api/master-data', { credentials: 'same-origin' });
+      if (res.ok) {
+        const data = await res.json();
+        const list = (data && Array.isArray(data.defaultMachines) && data.defaultMachines.length > 0)
+          ? data.defaultMachines
+          : (data && Array.isArray(data.machines) ? data.machines : []);
+        if (list.length > 0) {
+          INITIAL_MACHINES_BACKUP = list;
+          window.INITIAL_MACHINES_BACKUP = INITIAL_MACHINES_BACKUP;
+          if (!YOKOHAMA_MACHINES || YOKOHAMA_MACHINES.length === 0) {
+            YOKOHAMA_MACHINES = [...INITIAL_MACHINES_BACKUP];
+            window.YOKOHAMA_MACHINES = YOKOHAMA_MACHINES;
+          }
+        }
       }
-    }
-  } catch (e) {
-    if (typeof require !== 'undefined') {
-      try {
-        const fsMod = require('fs');
-        const pathMod = require('path');
-        INITIAL_MACHINES_BACKUP = JSON.parse(fsMod.readFileSync(pathMod.join(__dirname, 'machines-master.json'), 'utf8'));
-        window.INITIAL_MACHINES_BACKUP = INITIAL_MACHINES_BACKUP;
-      } catch (err) {}
-    }
+    } catch (e) {}
+  } else if (typeof require !== 'undefined') {
+    try {
+      const fsMod = require('fs');
+      const pathMod = require('path');
+      INITIAL_MACHINES_BACKUP = JSON.parse(fsMod.readFileSync(pathMod.join(__dirname, 'machines-master.json'), 'utf8'));
+      window.INITIAL_MACHINES_BACKUP = INITIAL_MACHINES_BACKUP;
+    } catch (err) {}
   }
   return INITIAL_MACHINES_BACKUP;
 }
@@ -155,21 +162,25 @@ window.PRELOADED_SAMPLE_IMPORT = PRELOADED_SAMPLE_IMPORT;
 
 async function loadPreloadedSampleImportAsync() {
   if (PRELOADED_SAMPLE_IMPORT && PRELOADED_SAMPLE_IMPORT.length > 0) return PRELOADED_SAMPLE_IMPORT;
-  try {
-    const res = await fetch('sample-import.json');
-    if (res.ok) {
-      PRELOADED_SAMPLE_IMPORT = await res.json();
+  const isAuthed = (typeof window !== 'undefined' && window.__yokohamaAuthenticated) || (typeof currentSessionUser !== 'undefined' && Boolean(currentSessionUser));
+  if (isAuthed && typeof fetch === 'function') {
+    try {
+      const res = await fetch('/api/master-data?include=sample', { credentials: 'same-origin' });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && Array.isArray(data.sampleImport)) {
+          PRELOADED_SAMPLE_IMPORT = data.sampleImport;
+          window.PRELOADED_SAMPLE_IMPORT = PRELOADED_SAMPLE_IMPORT;
+        }
+      }
+    } catch (e) {}
+  } else if (typeof require !== 'undefined') {
+    try {
+      const fsMod = require('fs');
+      const pathMod = require('path');
+      PRELOADED_SAMPLE_IMPORT = JSON.parse(fsMod.readFileSync(pathMod.join(__dirname, 'sample-import.json'), 'utf8'));
       window.PRELOADED_SAMPLE_IMPORT = PRELOADED_SAMPLE_IMPORT;
-    }
-  } catch (e) {
-    if (typeof require !== 'undefined') {
-      try {
-        const fsMod = require('fs');
-        const pathMod = require('path');
-        PRELOADED_SAMPLE_IMPORT = JSON.parse(fsMod.readFileSync(pathMod.join(__dirname, 'sample-import.json'), 'utf8'));
-        window.PRELOADED_SAMPLE_IMPORT = PRELOADED_SAMPLE_IMPORT;
-      } catch (err) {}
-    }
+    } catch (err) {}
   }
   return PRELOADED_SAMPLE_IMPORT;
 }
@@ -697,11 +708,17 @@ async function fetchAuthenticatedCloudData(user) {
 
   if (env.isOnline) {
     try {
+      await loadChartAssetsAsync();
+
       // 1. Fetch Master Data from Cloud (preserves local custom master version while syncing)
       const hasLocalMaster = localStorage.getItem("YOKOHAMA_MASTER_VERSION") === "2026_master_v2";
       try {
         const mData = typeof window.fetchCloudMasterData === "function" ? await window.fetchCloudMasterData() : null;
         if (mData && typeof mData === "object" && (mData.machines || mData.areas || mData.categories)) {
+          if (Array.isArray(mData.defaultMachines) && mData.defaultMachines.length > 0) {
+            INITIAL_MACHINES_BACKUP = mData.defaultMachines;
+            window.INITIAL_MACHINES_BACKUP = INITIAL_MACHINES_BACKUP;
+          }
           if (Array.isArray(mData.machines) && mData.machines.length > 0) YOKOHAMA_MACHINES = mData.machines;
           if (Array.isArray(mData.areas) && mData.areas.length > 0) YOKOHAMA_AREAS = mData.areas;
           if (Array.isArray(mData.processes) && mData.processes.length > 0) YOKOHAMA_PROCESSES = mData.processes;
@@ -715,7 +732,7 @@ async function fetchAuthenticatedCloudData(user) {
             window.syncAllMasterDataUI();
             window._skipNextMasterCloudSave = false;
           }
-        } else if (hasLocalMaster && typeof window.saveCloudMasterData === "function") {
+        } else if (hasLocalMaster && user.role === "ADMIN" && typeof window.saveCloudMasterData === "function") {
           window.saveCloudMasterData({
             machines: YOKOHAMA_MACHINES,
             areas: YOKOHAMA_AREAS,
@@ -731,7 +748,14 @@ async function fetchAuthenticatedCloudData(user) {
         console.warn("[Cloud Data] Master fetch notice:", mErr);
       }
 
-      // 2. Fetch Incidents (authenticated via HttpOnly session cookie)
+      // 2. Fetch Incidents (Supervisor & Admin only; Operator is strictly entry-only per BH-04)
+      if (user.role === "OPERATOR") {
+        downtimeRecords = [];
+        window.downtimeRecords = downtimeRecords;
+        try { localStorage.removeItem("YOKOHAMA_DOWNTIME_RECORDS"); } catch (e) {}
+        return;
+      }
+
       const iRes = await fetch("/api/incidents", {
         method: "GET",
         credentials: "same-origin"
@@ -1717,14 +1741,15 @@ window.handleSaveNatureMaster = function(e) {
     const idx = masterNatures.findIndex(n => n.toUpperCase() === editingName.toUpperCase());
     if (idx !== -1) masterNatures[idx] = newName;
 
-    let updatedCount = 0;
+    const modifiedRecords = [];
     downtimeRecords.forEach(r => {
       if (r.nature && r.nature.toUpperCase() === editingName.toUpperCase()) {
         r.nature = newName;
-        updatedCount++;
+        modifiedRecords.push(r);
       }
     });
-    if (updatedCount > 0) saveToStorage();
+    const updatedCount = modifiedRecords.length;
+    if (updatedCount > 0) syncModifiedRecordsToCloud(modifiedRecords);
     cancelNatureEdit();
     showToast(`Nature "${editingName}" updated to "${newName}" (${updatedCount} records synced)`, "success");
   } else {
@@ -1847,14 +1872,15 @@ window.handleSaveCategoryMaster = function(e) {
     const idx = masterCategories.findIndex(c => c.toLowerCase() === editingName.toLowerCase());
     if (idx !== -1) masterCategories[idx] = newName;
 
-    let updatedCount = 0;
+    const modifiedRecords = [];
     downtimeRecords.forEach(r => {
       if (r.category && r.category.toLowerCase() === editingName.toLowerCase()) {
         r.category = newName;
-        updatedCount++;
+        modifiedRecords.push(r);
       }
     });
-    if (updatedCount > 0) saveToStorage();
+    const updatedCount = modifiedRecords.length;
+    if (updatedCount > 0) syncModifiedRecordsToCloud(modifiedRecords);
     cancelCategoryEdit();
     showToast(`Category "${editingName}" updated to "${newName}" (${updatedCount} records synced)`, "success");
   } else {
@@ -1988,15 +2014,25 @@ window.handleSaveAreaMaster = function(e) {
       }
     });
 
-    let updatedRecords = 0;
+    const modifiedRecords = [];
     downtimeRecords.forEach(r => {
-      if (r.area && r.area.toLowerCase() === editingName.toLowerCase()) {
-        r.area = newName;
-        updatedRecords++;
+      if (!r.area || String(r.area).trim().toUpperCase() === "ALL") return;
+      const tokens = String(r.area).split(",").map(s => s.trim()).filter(Boolean);
+      let changed = false;
+      const updatedTokens = tokens.map(t => {
+        if (t.toLowerCase() === editingName.toLowerCase()) {
+          changed = true;
+          return newName;
+        }
+        return t;
+      });
+      if (changed) {
+        r.area = updatedTokens.join(", ");
+        modifiedRecords.push(r);
       }
     });
-
-    if (updatedRecords > 0) saveToStorage();
+    const updatedRecords = modifiedRecords.length;
+    if (updatedRecords > 0) syncModifiedRecordsToCloud(modifiedRecords);
     cancelAreaEdit();
     showToast(`Area "${editingName}" updated to "${newName}" (${updatedMachs} machines, ${updatedRecords} records synced)`, "success");
   } else {
@@ -2120,14 +2156,15 @@ window.handleSaveRespMaster = function(e) {
     const idx = masterResponsibilities.findIndex(r => r.toUpperCase() === editingName.toUpperCase());
     if (idx !== -1) masterResponsibilities[idx] = newName;
 
-    let updatedCount = 0;
+    const modifiedRecords = [];
     downtimeRecords.forEach(r => {
       if (r.responsibility && r.responsibility.toUpperCase() === editingName.toUpperCase()) {
         r.responsibility = newName;
-        updatedCount++;
+        modifiedRecords.push(r);
       }
     });
-    if (updatedCount > 0) saveToStorage();
+    const updatedCount = modifiedRecords.length;
+    if (updatedCount > 0) syncModifiedRecordsToCloud(modifiedRecords);
     cancelResponsibilityEdit();
     showToast(`Responsibility "${editingName}" updated to "${newName}" (${updatedCount} records synced)`, "success");
   } else {
@@ -2252,15 +2289,16 @@ window.handleSavePersonnelMaster = function(e) {
     const idx = technicians.findIndex(t => t.toLowerCase() === editingName.toLowerCase());
     if (idx !== -1) technicians[idx] = newName;
 
-    let updatedCount = 0;
+    const modifiedRecords = [];
     downtimeRecords.forEach(r => {
       if (r.solvedBy && r.solvedBy.toLowerCase() === editingName.toLowerCase()) {
         r.solvedBy = newName;
         r.responsiblePerson = newName;
-        updatedCount++;
+        modifiedRecords.push(r);
       }
     });
-    if (updatedCount > 0) saveToStorage();
+    const updatedCount = modifiedRecords.length;
+    if (updatedCount > 0) syncModifiedRecordsToCloud(modifiedRecords);
     cancelPersonnelEdit();
     showToast(`Responsible Person "${editingName}" updated to "${newName}" (${updatedCount} records synced)`, "success");
   } else {
@@ -2575,6 +2613,11 @@ function saveMasterDataToStorage(skipCloud = false) {
       return;
     }
 
+    const user = (typeof getCurrentUser === "function") ? getCurrentUser() : null;
+    if (!user || user.role !== "ADMIN") {
+      return;
+    }
+
     const masterConfig = {
       machines: YOKOHAMA_MACHINES,
       areas: YOKOHAMA_AREAS,
@@ -2585,14 +2628,14 @@ function saveMasterDataToStorage(skipCloud = false) {
       technicians: (typeof technicians !== "undefined" && Array.isArray(technicians)) ? technicians : [],
       updatedAt: new Date().toISOString()
     };
+    localStorage.setItem("YOKOHAMA_MASTER_UPDATED_AT", masterConfig.updatedAt);
 
-    // Automatic bidirectional autosync to Supabase
+    // Automatic bidirectional autosync to Supabase (Admin only)
     if (typeof window.saveCloudMasterData === "function") {
       window.saveCloudMasterData(masterConfig).catch(e => console.warn("Cloud master data autosync notice:", e));
     }
 
     // Asynchronously push to backend master-data endpoint if admin (via HttpOnly cookie)
-    const user = (typeof getCurrentUser === "function") ? getCurrentUser() : null;
     if (user && user.role === "ADMIN" && typeof window.saveCloudMasterData !== "function") {
       fetch("/api/master-data", {
         method: "PUT",
@@ -2610,8 +2653,10 @@ function saveMasterDataToStorage(skipCloud = false) {
 window.saveMasterDataToStorage = saveMasterDataToStorage;
 
 async function initStorage() {
-  await loadMachinesMasterAsync();
-  await loadChartAssetsAsync();
+  if (currentSessionUser) {
+    await loadMachinesMasterAsync();
+    await loadChartAssetsAsync();
+  }
 
   // Try to load custom Master Settings from Supabase Cloud (only when authenticated)
   if (currentSessionUser && typeof window.fetchCloudMasterData === "function") {
@@ -2747,7 +2792,7 @@ async function initStorage() {
     masterNatures = JSON.parse(JSON.stringify(INITIAL_NATURES_BACKUP));
   }
 
-  saveMasterDataToStorage();
+  saveMasterDataToStorage(true);
   rebuildMachineMap();
   window.YOKOHAMA_AREAS = YOKOHAMA_AREAS;
   window.YOKOHAMA_MACHINES = YOKOHAMA_MACHINES;
@@ -2902,8 +2947,12 @@ async function initStorage() {
     }
   }
 
-  // --- Live Supabase Cloud Database Sync (only when authenticated) ---
-  if (currentSessionUser && typeof window.fetchCloudIncidents === "function") {
+  // --- Live Supabase Cloud Database Sync (Supervisor & Admin only; Operator is entry-only) ---
+  if (currentSessionUser && currentSessionUser.role === "OPERATOR") {
+    downtimeRecords = [];
+    window.downtimeRecords = downtimeRecords;
+    try { localStorage.removeItem("YOKOHAMA_DOWNTIME_RECORDS"); } catch (e) {}
+  } else if (currentSessionUser && typeof window.fetchCloudIncidents === "function") {
     try {
       const cloudData = await window.fetchCloudIncidents();
       if (Array.isArray(cloudData) && cloudData.length > 0) {
@@ -2936,6 +2985,8 @@ async function initStorage() {
   // --- Real-time Multi-User Cloud Channel ---
   if (typeof window.initSupabaseRealtime === "function") {
     window.initSupabaseRealtime(async () => {
+      const activeU = typeof getCurrentUser === "function" ? getCurrentUser() : null;
+      if (!activeU || activeU.role === "OPERATOR") return;
       const refreshed = await window.fetchCloudIncidents();
       if (Array.isArray(refreshed)) {
         downtimeRecords = refreshed;
@@ -2971,6 +3022,13 @@ async function initStorage() {
 }
 window.initStorage = initStorage;
 
+function syncModifiedRecordsToCloud(modifiedList) {
+  saveToStorage(true);
+  if (Array.isArray(modifiedList) && modifiedList.length > 0 && typeof window.bulkUpsertCloudIncidents === "function") {
+    window.bulkUpsertCloudIncidents(modifiedList, "append").catch(e => console.warn("[Master Rename] Cloud sync notice:", e));
+  }
+}
+
 function saveToStorage(skipCloudBulk = true) {
   localStorage.setItem("YOKOHAMA_DOWNTIME_RECORDS", JSON.stringify(downtimeRecords));
   if (skipCloudBulk) return;
@@ -2996,11 +3054,20 @@ window.triggerManualCloudSync = async function() {
   try {
     let syncedCount = 0;
 
-    // 0. Bidirectional Master Settings synchronization with Supabase
+    // 0. Bidirectional Master Settings synchronization with Supabase (timestamp-aware)
     if (typeof window.saveCloudMasterData === "function" && typeof window.fetchCloudMasterData === "function") {
       try {
+        const syncUser = (typeof getCurrentUser === "function") ? getCurrentUser() : null;
         const cloudMaster = await window.fetchCloudMasterData();
-        if (cloudMaster && typeof cloudMaster === "object" && (cloudMaster.machines || cloudMaster.areas || cloudMaster.categories)) {
+        const localTs = Date.parse(localStorage.getItem("YOKOHAMA_MASTER_UPDATED_AT") || "") || 0;
+        const cloudTs = Date.parse(cloudMaster?.updatedAt || "") || 0;
+        const shouldPushLocal = Boolean(syncUser && syncUser.role === "ADMIN" && localTs > cloudTs);
+
+        if (!shouldPushLocal && cloudMaster && typeof cloudMaster === "object" && (cloudMaster.machines || cloudMaster.areas || cloudMaster.categories)) {
+          if (Array.isArray(cloudMaster.defaultMachines) && cloudMaster.defaultMachines.length > 0) {
+            INITIAL_MACHINES_BACKUP = cloudMaster.defaultMachines;
+            window.INITIAL_MACHINES_BACKUP = INITIAL_MACHINES_BACKUP;
+          }
           if (Array.isArray(cloudMaster.machines) && cloudMaster.machines.length > 0) YOKOHAMA_MACHINES = cloudMaster.machines;
           if (Array.isArray(cloudMaster.areas) && cloudMaster.areas.length > 0) YOKOHAMA_AREAS = cloudMaster.areas;
           if (Array.isArray(cloudMaster.processes) && cloudMaster.processes.length > 0) YOKOHAMA_PROCESSES = cloudMaster.processes;
@@ -3008,14 +3075,16 @@ window.triggerManualCloudSync = async function() {
           if (Array.isArray(cloudMaster.responsibilities) && cloudMaster.responsibilities.length > 0) masterResponsibilities = cloudMaster.responsibilities;
           if (Array.isArray(cloudMaster.natures) && cloudMaster.natures.length > 0) masterNatures = cloudMaster.natures;
           if (Array.isArray(cloudMaster.technicians) && cloudMaster.technicians.length > 0) technicians = cloudMaster.technicians;
-          
+          if (cloudMaster.updatedAt) localStorage.setItem("YOKOHAMA_MASTER_UPDATED_AT", cloudMaster.updatedAt);
+
           if (typeof window.syncAllMasterDataUI === "function") {
             window._skipNextMasterCloudSave = true;
             window.syncAllMasterDataUI();
             window._skipNextMasterCloudSave = false;
           }
-        } else {
-          // Push current master settings to cloud
+        } else if (syncUser && syncUser.role === "ADMIN") {
+          // Push newer local Admin master settings to cloud
+          const nowIso = new Date().toISOString();
           await window.saveCloudMasterData({
             machines: YOKOHAMA_MACHINES,
             areas: YOKOHAMA_AREAS,
@@ -3024,8 +3093,9 @@ window.triggerManualCloudSync = async function() {
             responsibilities: masterResponsibilities,
             natures: masterNatures,
             technicians: (typeof technicians !== "undefined" && Array.isArray(technicians)) ? technicians : [],
-            updatedAt: new Date().toISOString()
+            updatedAt: nowIso
           });
+          localStorage.setItem("YOKOHAMA_MASTER_UPDATED_AT", nowIso);
         }
       } catch (mErr) {
         console.warn("[Cloud Sync] Master settings sync notice:", mErr);
@@ -3071,8 +3141,9 @@ window.triggerManualCloudSync = async function() {
       }
     }
 
-    // 2. Fetch live incidents from Supabase
-    if (typeof window.fetchCloudIncidents === "function") {
+    // 2. Fetch live incidents from Supabase (Supervisor & Admin only; Operator is entry-only)
+    const activeSyncUser = (typeof getCurrentUser === "function") ? getCurrentUser() : null;
+    if (activeSyncUser && activeSyncUser.role !== "OPERATOR" && typeof window.fetchCloudIncidents === "function") {
       const rawCloudData = await window.fetchCloudIncidents();
       if (Array.isArray(rawCloudData)) {
         const cloudData = rawCloudData.filter(r => r && r.id !== 'SYS_CONFIG_MASTER_DATA');
@@ -5984,7 +6055,7 @@ window.loadRecordForEdit = function(id) {
 
   const saveBtn = document.getElementById("btn-save-record");
   if (saveBtn) {
-    saveBtn.innerHTML = `<i class="fa-solid fa-arrows-rotate mr-1.5"></i> Update Entry (${id})`;
+    saveBtn.innerHTML = `<i class="fa-solid fa-arrows-rotate mr-1.5"></i> Update Entry (${escapeHtml(id)})`;
   }
 
   const formCard = document.getElementById("form-card");
@@ -9637,6 +9708,21 @@ window.openImportDowntimeModal = function() {
   if (!modal) return;
   modal.classList.remove("hidden");
   resetImportModalPreview();
+  const user = (typeof getCurrentUser === "function") ? getCurrentUser() : null;
+  const replaceRadio = document.getElementById("importModeReplace");
+  const appendRadio = document.getElementById("importModeAppend");
+  const replaceBanner = document.getElementById("replaceWarningBanner");
+  const isAdmin = Boolean(user && user.role === "ADMIN");
+  if (replaceRadio) {
+    replaceRadio.disabled = !isAdmin;
+    if (!isAdmin) replaceRadio.checked = false;
+  }
+  if (appendRadio && !isAdmin) {
+    appendRadio.checked = true;
+  }
+  if (replaceBanner && !isAdmin) {
+    replaceBanner.classList.add("hidden");
+  }
 };
 
 window.closeImportDowntimeModal = function() {
@@ -10124,8 +10210,11 @@ function parseDowntimeExcelFile(file) {
         if (rawRem) remArr.push(rawRem);
         const finalRemarks = remArr.join(" | ");
 
-        // Preserve Incident ID if present in file, else auto-generate sequential
+        // Preserve Incident ID only if it passes strict safe pattern, else auto-generate sequential
         let incId = (idCol !== -1 && row[idCol]) ? String(row[idCol]).trim() : "";
+        if (incId && (!/^[A-Za-z0-9_.:-]{1,64}$/.test(incId) || incId.toUpperCase() === "SYS_CONFIG_MASTER_DATA")) {
+          incId = "";
+        }
         if (!incId) {
           const seq = String(parsed.length + 1).padStart(3, "0");
           const idYear = dateStr.substring(0, 4) || "2026";
@@ -10242,8 +10331,14 @@ window.confirmDowntimeImport = function() {
   }
 
   const modeRadio = document.querySelector("input[name='importModeRadio']:checked");
-  const mode = modeRadio ? modeRadio.value : "replace";
+  const mode = modeRadio ? modeRadio.value : "append";
 
+  if (mode === "replace" && user.role !== "ADMIN") {
+    showToast("Access Denied: Only Administrators can replace existing logs.", "error");
+    return;
+  }
+
+  let appendedRecords = [];
   if (mode === "replace") {
     downtimeRecords = [...pendingImportRecords];
     window.downtimeRecords = downtimeRecords;
@@ -10262,6 +10357,7 @@ window.confirmDowntimeImport = function() {
       ...r,
       id: `YOKO-DT-${r.issueDate ? r.issueDate.substring(0, 4) : '2026'}-${String(maxExistingNumericId + idx + 1).padStart(3, '0')}`
     }));
+    appendedRecords = toAppend;
     downtimeRecords = downtimeRecords.concat(toAppend);
     window.downtimeRecords = downtimeRecords;
   }
@@ -10274,7 +10370,14 @@ window.confirmDowntimeImport = function() {
   });
 
   saveMasterDataToStorage();
-  saveToStorage(false);
+  if (mode === "replace") {
+    saveToStorage(true);
+    if (typeof window.bulkUpsertCloudIncidents === "function" && downtimeRecords.length > 0) {
+      window.bulkUpsertCloudIncidents(downtimeRecords, "replace").catch(e => console.warn("[Import Replace] Cloud sync warning:", e));
+    }
+  } else {
+    saveToStorage(false);
+  }
   initCategoryDropdowns();
   populateDashboardMonths();
   updateTableCategoryStrip();
