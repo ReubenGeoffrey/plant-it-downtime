@@ -489,22 +489,23 @@ window.setSpeedometerColor = function(theme) {
   themes.forEach(t => {
     const btn = document.getElementById(`speedo-btn-${t}`);
     if (btn) {
+      btn.classList.remove("ring-emerald-500", "is-active");
       if (t === theme) {
-        btn.classList.add("is-active");
+        btn.classList.add("ring-2", "ring-slate-900", "scale-125");
       } else {
-        btn.classList.remove("is-active");
+        btn.classList.remove("ring-2", "ring-slate-900", "scale-125");
       }
     }
   });
   renderCharts();
   const names = {
-    multi: "Red · Orange · Green Speedometer",
-    red: "Yokohama Crimson",
-    cyan: "Cyber Cyan",
-    emerald: "Emerald Pulse",
-    amber: "Racing Orange"
+    multi: "Car Tachometer (Multi-Color)",
+    red: "Sport Red",
+    cyan: "Electric Cyan",
+    emerald: "Eco Green",
+    amber: "Racing Amber"
   };
-  showToast(`Gauge theme: ${names[theme] || theme}`, "info");
+  showToast(`Speedometer theme: ${names[theme] || theme}`, "info");
 };
 
 // --- Canonical Shift & Calendar Helpers (QA-01 / QA-02 / QA-05) ---
@@ -7532,9 +7533,10 @@ function renderCharts() {
     : ["Plant 1", "Plant 2", "Plant 3", "Plant 4", "4Roll shed", "Mixing Shed", "FID", "IT infra"];
 
   // -------------------------------------------------------------
-  // Chart 1A: Ultra-Modern Precision Telemetry Radial Gauge ("Overall Availability")
+  // Chart 1A: Classic 180° Automotive Speedometer Gauge ("Overall Availability")
   // -------------------------------------------------------------
   const hasData = records.length > 0;
+  const hasOperatingData = hasData || periodDays > 0;
   const totalPlantOperatingMinutes = periodDays * 24 * 60 * standardAreas.length;
   const totalDowntimeMinutes = hasData ? records.reduce((acc, r) => acc + (parseInt(r.downtimeMinutes, 10) || 0), 0) : 0;
   const totalUptimeMinutes = Math.max(0, totalPlantOperatingMinutes - totalDowntimeMinutes);
@@ -7543,80 +7545,226 @@ function renderCharts() {
 
   const gaugeTextEl = document.getElementById("gaugePercentText");
   const gaugeBadgeEl = document.getElementById("gaugeStatusBadge");
-  const gaugeDeltaEl = document.getElementById("gaugeDeltaPill");
   const gaugeUptimeEl = document.getElementById("gaugeUptimeHours");
   const gaugeDowntimeEl = document.getElementById("gaugeDowntimeHours");
 
   let gaugeStatusText = "";
   let gaugeBadgeClass = "";
-  let gaugeStatusDotColor = "bg-emerald-500";
 
   if (hasData) {
     overallAvailability = Math.min(100, Math.max(0, (totalUptimeMinutes / totalPlantOperatingMinutes) * 100));
     overallAvailFormatted = `${overallAvailability.toFixed(2)}%`;
     if (overallAvailability < 95.0) {
       gaugeStatusText = "Critical";
-      gaugeStatusDotColor = "bg-rose-500";
-      gaugeBadgeClass = "inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-full border bg-rose-50 text-rose-700 border-rose-200";
+      gaugeBadgeClass = "text-[10px] font-bold px-2 py-0.5 rounded-full border bg-rose-100 text-rose-800 border-rose-300";
     } else if (overallAvailability < 99.0) {
       gaugeStatusText = "Warning";
-      gaugeStatusDotColor = "bg-amber-500";
-      gaugeBadgeClass = "inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-full border bg-amber-50 text-amber-700 border-amber-200";
+      gaugeBadgeClass = "text-[10px] font-bold px-2 py-0.5 rounded-full border bg-amber-100 text-amber-800 border-amber-300";
     } else {
       gaugeStatusText = "Optimal";
-      gaugeStatusDotColor = "bg-emerald-500";
-      gaugeBadgeClass = "inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200";
+      gaugeBadgeClass = "text-[10px] font-bold px-2 py-0.5 rounded-full border bg-emerald-100 text-emerald-800 border-emerald-300";
     }
   } else if (periodDays > 0) {
     overallAvailability = 100.00;
     overallAvailFormatted = "100.00%";
     gaugeStatusText = "Optimal (No Incidents)";
-    gaugeStatusDotColor = "bg-emerald-500";
-    gaugeBadgeClass = "inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200";
+    gaugeBadgeClass = "text-[10px] font-bold px-2 py-0.5 rounded-full border bg-emerald-100 text-emerald-800 border-emerald-300";
   } else {
     gaugeStatusText = "No Data";
-    gaugeStatusDotColor = "bg-slate-400";
-    gaugeBadgeClass = "inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-full border bg-slate-100 text-slate-600 border-slate-200";
+    gaugeBadgeClass = "text-[10px] font-bold px-2 py-0.5 rounded-full border bg-slate-100 text-slate-600 border-slate-200";
   }
 
   if (gaugeTextEl) gaugeTextEl.textContent = overallAvailFormatted;
   if (gaugeBadgeEl) {
     if (gaugeStatusText) {
-      gaugeBadgeEl.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${gaugeStatusDotColor} animate-pulse"></span>${escapeHtml(gaugeStatusText)}`;
+      gaugeBadgeEl.textContent = gaugeStatusText;
       gaugeBadgeEl.className = gaugeBadgeClass;
     } else {
       gaugeBadgeEl.textContent = "";
       gaugeBadgeEl.className = "hidden";
     }
   }
-  if (gaugeDeltaEl) {
-    if (hasData || periodDays > 0) {
-      const deltaSla = overallAvailability - 99.0;
-      const isPositive = deltaSla >= 0;
-      const sign = isPositive ? "+" : "";
-      gaugeDeltaEl.className = isPositive
-        ? "availability-delta-pill mt-2 bg-emerald-500/10 text-emerald-600 border border-emerald-500/25"
-        : (overallAvailability >= 95.0
-          ? "availability-delta-pill mt-2 bg-amber-500/10 text-amber-600 border border-amber-500/25"
-          : "availability-delta-pill mt-2 bg-rose-500/10 text-rose-600 border border-rose-500/25");
-      gaugeDeltaEl.innerHTML = `<i class="fa-solid fa-arrow-trend-${isPositive ? "up" : "down"} text-[8px]"></i> ${sign}${deltaSla.toFixed(2)}% vs 99% SLA`;
-    } else {
-      gaugeDeltaEl.className = "availability-delta-pill mt-2 bg-slate-500/10 text-slate-500 border border-slate-300/60";
-      gaugeDeltaEl.innerHTML = `<i class="fa-solid fa-minus text-[8px]"></i> No Period Data`;
-    }
-  }
-  if (gaugeUptimeEl) gaugeUptimeEl.textContent = hasData ? `${Math.round(totalUptimeMinutes / 60).toLocaleString()} hrs` : "N/A";
+  if (gaugeUptimeEl) gaugeUptimeEl.textContent = hasOperatingData ? `${Math.round(totalUptimeMinutes / 60).toLocaleString()} hrs` : "N/A";
   if (gaugeDowntimeEl) gaugeDowntimeEl.textContent = `${(totalDowntimeMinutes / 60).toFixed(1)} hrs (${totalDowntimeMinutes.toLocaleString()}m)`;
 
   const ctxGauge = document.getElementById("gaugeAvailability");
   if (ctxGauge) {
+    if (window._yokoGaugeResizeObserver) {
+      try { window._yokoGaugeResizeObserver.disconnect(); } catch (e) {}
+      window._yokoGaugeResizeObserver = null;
+    }
     if (gaugeAvailabilityInstance) gaugeAvailabilityInstance.destroy();
-    gaugeAvailabilityInstance = renderModernAvailabilityGauge(
-      ctxGauge,
-      overallAvailability,
-      hasData || periodDays > 0,
-      speedometerColorTheme
-    );
+
+    let gaugeDatasets = [];
+    let needleColor = "#E60012";
+    const segBorderColor = chartTheme.isDark ? "#0F172A" : "#FFFFFF";
+
+    if (!hasOperatingData) {
+      gaugeDatasets = [{
+        data: [0, 100],
+        backgroundColor: ["#CBD5E1", "#F1F5F9"],
+        hoverBackgroundColor: ["#CBD5E1", "#F1F5F9"],
+        borderWidth: 0,
+        circumference: 180,
+        rotation: -90,
+        cutout: "75%",
+        borderRadius: [8, 0]
+      }];
+      needleColor = "#94A3B8";
+    } else if (speedometerColorTheme === "multi") {
+      // Classic Automotive 3-Zone Car Tachometer / Speedometer Dial
+      gaugeDatasets = [{
+        data: [90, 8, 2],
+        backgroundColor: ["#EF4444", "#F59E0B", "#10B981"],
+        hoverBackgroundColor: ["#DC2626", "#D97706", "#059669"],
+        borderWidth: 2,
+        borderColor: segBorderColor,
+        circumference: 180,
+        rotation: -90,
+        cutout: "75%",
+        borderRadius: [6, 0, 6]
+      }];
+      needleColor = chartTheme.isDark ? "#F8FAFC" : "#0F172A";
+    } else {
+      let activeColor = "#10B981";
+      let trackBg = "#F1F5F9";
+      if (speedometerColorTheme === "red") {
+        activeColor = "#E60012";
+        needleColor = "#E60012";
+        trackBg = "#FEE2E2";
+      } else if (speedometerColorTheme === "cyan") {
+        activeColor = "#00F2FE";
+        needleColor = "#0284C7";
+        trackBg = "#E0F2FE";
+      } else if (speedometerColorTheme === "amber") {
+        activeColor = "#F59E0B";
+        needleColor = "#D97706";
+        trackBg = "#FEF3C7";
+      } else { // emerald
+        activeColor = "#10B981";
+        needleColor = "#059669";
+        trackBg = "#D1FAE5";
+      }
+
+      gaugeDatasets = [{
+        data: [overallAvailability, Math.max(0, 100 - overallAvailability)],
+        backgroundColor: [activeColor, trackBg],
+        hoverBackgroundColor: [activeColor, trackBg],
+        borderWidth: 0,
+        circumference: 180,
+        rotation: -90,
+        cutout: "75%",
+        borderRadius: [8, 0]
+      }];
+    }
+
+    // Classic Car Speedometer Needle and Dial Tick Marks Plugin
+    const carNeedlePlugin = {
+      id: "carNeedlePlugin",
+      afterDatasetDraw(chart) {
+        const { ctx } = chart;
+        ctx.save();
+        const meta = chart.getDatasetMeta(0);
+        if (!meta || !meta.data || !meta.data[0]) {
+          ctx.restore();
+          return;
+        }
+        const x = meta.data[0].x;
+        const y = meta.data[0].y;
+        const outerRadius = meta.data[0].outerRadius;
+        const innerRadius = meta.data[0].innerRadius;
+
+        // Draw car speed gauge tick marks along the outer perimeter
+        const ticks = 10;
+        for (let i = 0; i <= ticks; i++) {
+          const tAngle = Math.PI + (i / ticks) * Math.PI;
+          const r1 = outerRadius + 2;
+          const r2 = outerRadius + (i % 2 === 0 ? 7 : 4);
+          ctx.beginPath();
+          ctx.moveTo(x + Math.cos(tAngle) * r1, y + Math.sin(tAngle) * r1);
+          ctx.lineTo(x + Math.cos(tAngle) * r2, y + Math.sin(tAngle) * r2);
+          ctx.strokeStyle = i < 7 ? "#CBD5E1" : (i < 9 ? "#F59E0B" : "#10B981");
+          ctx.lineWidth = i % 2 === 0 ? 2 : 1;
+          ctx.stroke();
+        }
+
+        // Calculate needle angle for availability percentage
+        const clampedVal = hasOperatingData ? Math.min(100, Math.max(0, overallAvailability)) : 0;
+        const needleAngle = Math.PI + (clampedVal / 100) * Math.PI;
+        const needleLength = innerRadius + (outerRadius - innerRadius) * 0.75;
+
+        // Draw aerodynamic luxury sports needle with shadow and ruby center
+        ctx.translate(x, y);
+        ctx.rotate(needleAngle);
+
+        ctx.shadowColor = "rgba(0, 0, 0, 0.35)";
+        ctx.shadowBlur = 4;
+        ctx.shadowOffsetX = 1;
+        ctx.shadowOffsetY = 1;
+
+        ctx.beginPath();
+        ctx.moveTo(0, -3.5);
+        ctx.lineTo(needleLength, 0);
+        ctx.lineTo(0, 3.5);
+        ctx.lineTo(-8, 0);
+        ctx.closePath();
+        ctx.fillStyle = needleColor;
+        ctx.fill();
+
+        // Reset shadow for center cap
+        ctx.shadowColor = "transparent";
+
+        // Car gauge center cap (executive chrome/slate hub)
+        ctx.beginPath();
+        ctx.arc(0, 0, 7, 0, Math.PI * 2);
+        ctx.fillStyle = "#0F172A";
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#FFFFFF";
+        ctx.stroke();
+
+        // Ruby center indicator
+        ctx.beginPath();
+        ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = (needleColor === "#0F172A" || needleColor === "#F8FAFC") ? "#E60012" : "#FFFFFF";
+        ctx.fill();
+
+        ctx.restore();
+      }
+    };
+
+    gaugeAvailabilityInstance = new Chart(ctxGauge, {
+      type: "doughnut",
+      data: {
+        labels: speedometerColorTheme === "multi" ? ["Critical (<90%)", "Warning (90-98%)", "≥98%"] : ["Availability", "Downtime"],
+        datasets: gaugeDatasets
+      },
+      plugins: [carNeedlePlugin],
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => speedometerColorTheme === "multi"
+                ? ` ${ctx.label}: Speed Target`
+                : ` ${ctx.label}: ${ctx.raw.toFixed(2)}%`
+            }
+          }
+        }
+      }
+    });
+
+    if (typeof ResizeObserver !== "undefined" && ctxGauge.parentElement) {
+      const gaugeResizeObs = new ResizeObserver(() => {
+        if (gaugeAvailabilityInstance && typeof gaugeAvailabilityInstance.resize === "function") {
+          gaugeAvailabilityInstance.resize();
+        }
+      });
+      gaugeResizeObs.observe(ctxGauge.parentElement);
+      window._yokoGaugeResizeObserver = gaugeResizeObs;
+    }
   }
 
   // -------------------------------------------------------------
@@ -10453,166 +10601,165 @@ function isMachineAffectedByRecord(mach, r) {
 }
 window.isMachineAffectedByRecord = isMachineAffectedByRecord;
 
-// --- Modern Precision Telemetry Gauge Canvas Generator for Executive Excel Export ---
+// --- Classic 180° Speedometer Card Canvas Generator for Executive Excel Export ---
 function drawSpeedometerToCanvas(availPct, targetPct, uptimeHrs, dtHrs, dtMins) {
   try {
     if (typeof document === "undefined") return null;
     const canvas = document.createElement("canvas");
     canvas.width = 1080;
-    canvas.height = 660;
+    canvas.height = 640;
     const ctx = canvas.getContext("2d");
     if (!ctx) return null;
 
     // Background Card
     ctx.fillStyle = "#FFFFFF";
-    ctx.fillRect(0, 0, 1080, 660);
+    ctx.fillRect(0, 0, 1080, 640);
 
-    // Rounded card border + Red -> Orange -> Green Speedometer top accent
-    ctx.lineWidth = 3;
+    // Rounded card border
+    ctx.lineWidth = 4;
     ctx.strokeStyle = "#E2E8F0";
-    const prismGrad = ctx.createLinearGradient(8, 8, 1072, 8);
-    prismGrad.addColorStop(0, "#E60012");
-    prismGrad.addColorStop(0.38, "#F97316");
-    prismGrad.addColorStop(0.65, "#F59E0B");
-    prismGrad.addColorStop(1, "#10B981");
-
     if (ctx.roundRect) {
       ctx.beginPath();
-      ctx.roundRect(8, 8, 1064, 644, 24);
+      ctx.roundRect(8, 8, 1064, 624, 24);
       ctx.stroke();
-      ctx.fillStyle = prismGrad;
+      // Top Emerald accent
+      ctx.fillStyle = "#10B981";
       ctx.beginPath();
-      ctx.roundRect(8, 8, 1064, 14, [24, 24, 0, 0]);
+      ctx.roundRect(8, 8, 1064, 16, [24, 24, 0, 0]);
       ctx.fill();
     } else {
-      ctx.strokeRect(8, 8, 1064, 644);
-      ctx.fillStyle = prismGrad;
-      ctx.fillRect(8, 8, 1064, 14);
+      ctx.strokeRect(8, 8, 1064, 624);
+      ctx.fillStyle = "#10B981";
+      ctx.fillRect(8, 8, 1064, 16);
     }
 
     // Header
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.font = "bold 24px 'Segoe UI', Arial, sans-serif";
-    ctx.fillStyle = "#0F172A";
+    ctx.font = "bold 26px 'Segoe UI', Arial, sans-serif";
+    ctx.fillStyle = "#0A0F1D";
     ctx.fillText("OVERALL AVAILABILITY", 540, 56);
 
     const clamped = Math.min(100, Math.max(0, availPct));
-    const palette = getGaugeSpectrumPalette("multi", clamped, true);
     const statusColor = clamped >= 99 ? "#059669" : (clamped >= 95 ? "#D97706" : "#DC2626");
 
-    // 244-deg Modern Radial Gauge Geometry
+    // Classic 180° Speedometer Geometry
     const cx = 540;
-    const cy = 295;
-    const R = 175;
-    const arcW = 30;
-    const startAngle = (148 * Math.PI) / 180;
-    const sweepAngle = (244 * Math.PI) / 180;
-    const endAngle = startAngle + sweepAngle;
-    const ratio = clamped / 100;
-    const valAngle = startAngle + ratio * sweepAngle;
+    const cy = 360;
+    const rOut = 230;
+    const rIn = 170;
 
-    // Outer calibrated ticks
-    for (let i = 0; i <= 40; i++) {
-      const f = i / 40;
-      const a = startAngle + f * sweepAngle;
-      const major = i % 10 === 0;
-      const r1 = R + arcW / 2 + 10;
-      const r2 = r1 + (major ? 16 : 8);
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
-      ctx.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
-      ctx.strokeStyle = f <= ratio ? interpolateMultiStopColor(palette.stops, f) : "#CBD5E1";
-      ctx.lineWidth = major ? 4 : 2;
-      ctx.lineCap = "round";
-      ctx.stroke();
-    }
-
-    // Track arc
+    // Red zone: 0% to 90%
     ctx.beginPath();
-    ctx.arc(cx, cy, R, startAngle, endAngle);
-    ctx.strokeStyle = "#E2E8F0";
-    ctx.lineWidth = arcW;
-    ctx.lineCap = "round";
+    ctx.arc(cx, cy, rOut, Math.PI, Math.PI + 0.90 * Math.PI);
+    ctx.arc(cx, cy, rIn, Math.PI + 0.90 * Math.PI, Math.PI, true);
+    ctx.closePath();
+    ctx.fillStyle = "#EF4444";
+    ctx.fill();
+
+    // Amber zone: 90% to 98.9%
+    ctx.beginPath();
+    ctx.arc(cx, cy, rOut, Math.PI + 0.90 * Math.PI, Math.PI + 0.989 * Math.PI);
+    ctx.arc(cx, cy, rIn, Math.PI + 0.989 * Math.PI, Math.PI + 0.90 * Math.PI, true);
+    ctx.closePath();
+    ctx.fillStyle = "#F59E0B";
+    ctx.fill();
+
+    // Emerald green zone: 98.9% to 100%
+    ctx.beginPath();
+    ctx.arc(cx, cy, rOut, Math.PI + 0.989 * Math.PI, 2 * Math.PI);
+    ctx.arc(cx, cy, rIn, 2 * Math.PI, Math.PI + 0.989 * Math.PI, true);
+    ctx.closePath();
+    ctx.fillStyle = "#10B981";
+    ctx.fill();
+
+    // Target Notch at 99%
+    const tAngle = Math.PI + (targetPct / 100.0) * Math.PI;
+    const tx1 = cx + (rIn - 10) * Math.cos(tAngle);
+    const ty1 = cy + (rIn - 10) * Math.sin(tAngle);
+    const tx2 = cx + (rOut + 10) * Math.cos(tAngle);
+    const ty2 = cy + (rOut + 10) * Math.sin(tAngle);
+    ctx.strokeStyle = "#0A0F1D";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(tx1, ty1);
+    ctx.lineTo(tx2, ty2);
     ctx.stroke();
 
-    // Multi-stop gradient progress sweep
-    const segs = 60;
-    for (let s = 0; s < segs; s++) {
-      const f0 = s / segs;
-      const f1 = (s + 1) / segs;
-      const a0 = startAngle + f0 * ratio * sweepAngle;
-      const a1 = startAngle + f1 * ratio * sweepAngle;
-      ctx.beginPath();
-      ctx.arc(cx, cy, R, a0, Math.min(valAngle, a1 + 0.015));
-      ctx.strokeStyle = interpolateMultiStopColor(palette.stops, ((f0 + f1) * 0.5) * ratio);
-      ctx.lineWidth = arcW;
-      ctx.lineCap = (s === 0 || s === segs - 1) ? "round" : "butt";
-      ctx.stroke();
-    }
+    // Classic Needle
+    const nAngle = Math.PI + (clamped / 100.0) * Math.PI;
+    const nx = cx + (rOut - 20) * Math.cos(nAngle);
+    const ny = cy + (rOut - 20) * Math.sin(nAngle);
 
-    // Glowing perimeter orb indicator (zero overlap with center readout)
-    const ox = cx + Math.cos(valAngle) * R;
-    const oy = cy + Math.sin(valAngle) * R;
+    ctx.strokeStyle = "#E60012";
+    ctx.lineWidth = 8;
+    ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.arc(ox, oy, 16, 0, Math.PI * 2);
-    ctx.fillStyle = "#FFFFFF";
-    ctx.fill();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(nx, ny);
+    ctx.stroke();
+
+    // Center Hub Pin
+    ctx.fillStyle = "#0A0F1D";
     ctx.beginPath();
-    ctx.arc(ox, oy, 9, 0, Math.PI * 2);
-    ctx.fillStyle = palette.orbColor;
+    ctx.arc(cx, cy, 16, 0, 2 * Math.PI);
     ctx.fill();
 
-    // Unobstructed Center Digital Readout
-    ctx.font = "bold 62px 'Segoe UI', Arial, sans-serif";
-    ctx.fillStyle = "#0F172A";
-    ctx.fillText(clamped.toFixed(2) + "%", cx, cy - 8);
-
-    ctx.font = "bold 18px 'Segoe UI', Arial, sans-serif";
-    ctx.fillStyle = "#94A3B8";
-    ctx.fillText("AVAILABILITY", cx, cy + 36);
-
-    const delta = clamped - targetPct;
-    ctx.font = "bold 19px 'Segoe UI', Arial, sans-serif";
+    // Center Digital Readout
+    ctx.font = "bold 56px 'Segoe UI', Arial, sans-serif";
     ctx.fillStyle = statusColor;
-    ctx.fillText(`${delta >= 0 ? "+" : ""}${delta.toFixed(2)}% vs ${targetPct.toFixed(1)}% SLA`, cx, cy + 74);
+    ctx.fillText(clamped.toFixed(2) + "%", cx, 275);
+
+    ctx.font = "bold 20px 'Segoe UI', Arial, sans-serif";
+    ctx.fillStyle = "#94A3B8";
+    ctx.fillText("Availability", cx, 318);
+
+    // Scale labels
+    ctx.font = "bold 22px 'Segoe UI', Arial, sans-serif";
+    ctx.fillStyle = "#64748B";
+    ctx.fillText("0%", cx - rOut - 24, cy + 30);
+    ctx.fillText("100%", cx + rOut + 24, cy + 30);
+
+    ctx.fillStyle = "#10B981";
+    ctx.fillText("Target: >=" + targetPct.toFixed(1) + "%", cx, cy + 30);
 
     // Bottom Stat Boxes
-    const boxY = 485;
+    const boxY = cy + 85;
     ctx.fillStyle = "#ECFDF5";
     ctx.strokeStyle = "#A7F3D0";
     ctx.lineWidth = 2;
     if (ctx.roundRect) {
       ctx.beginPath();
-      ctx.roundRect(80, boxY, 420, 128, 16);
+      ctx.roundRect(80, boxY, 420, 130, 16);
       ctx.fill(); ctx.stroke();
     } else {
-      ctx.fillRect(80, boxY, 420, 128);
-      ctx.strokeRect(80, boxY, 420, 128);
+      ctx.fillRect(80, boxY, 420, 130);
+      ctx.strokeRect(80, boxY, 420, 130);
     }
-    ctx.font = "bold 18px 'Segoe UI', Arial, sans-serif";
+    ctx.font = "bold 20px 'Segoe UI', Arial, sans-serif";
     ctx.fillStyle = "#64748B";
     ctx.fillText("TOTAL UPTIME", 290, boxY + 40);
     ctx.font = "bold 32px 'Segoe UI', Arial, sans-serif";
     ctx.fillStyle = "#059669";
-    ctx.fillText(Math.round(uptimeHrs).toLocaleString() + " hrs", 290, boxY + 86);
+    ctx.fillText(Math.round(uptimeHrs).toLocaleString() + " hrs", 290, boxY + 85);
 
-    ctx.fillStyle = "#FFF1F2";
-    ctx.strokeStyle = "#FECDD3";
+    // Box 2: Total Downtime
+    ctx.fillStyle = "#FEF2F2";
+    ctx.strokeStyle = "#FECACA";
     if (ctx.roundRect) {
       ctx.beginPath();
-      ctx.roundRect(580, boxY, 420, 128, 16);
+      ctx.roundRect(580, boxY, 420, 130, 16);
       ctx.fill(); ctx.stroke();
     } else {
-      ctx.fillRect(580, boxY, 420, 128);
-      ctx.strokeRect(580, boxY, 420, 128);
+      ctx.fillRect(580, boxY, 420, 130);
+      ctx.strokeRect(580, boxY, 420, 130);
     }
-    ctx.font = "bold 18px 'Segoe UI', Arial, sans-serif";
+    ctx.font = "bold 20px 'Segoe UI', Arial, sans-serif";
     ctx.fillStyle = "#64748B";
     ctx.fillText("TOTAL DOWNTIME", 790, boxY + 40);
     ctx.font = "bold 32px 'Segoe UI', Arial, sans-serif";
-    ctx.fillStyle = "#E11D48";
-    ctx.fillText(dtHrs.toFixed(1) + " hrs (" + dtMins.toLocaleString() + "m)", 790, boxY + 86);
+    ctx.fillStyle = "#DC2626";
+    ctx.fillText(dtHrs.toFixed(1) + " hrs (" + dtMins.toLocaleString() + "m)", 790, boxY + 85);
 
     return canvas.toDataURL("image/png");
   } catch (err) {

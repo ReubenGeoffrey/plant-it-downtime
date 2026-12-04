@@ -862,83 +862,58 @@
           <div class="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-emerald-500 opacity-85"></div>
         </div>
 
-        <!-- Uptime DB Row 1: Precision Radial Telemetry Gauge + Monthly Availability (FY) -->
+        <!-- Uptime DB Row 1: Classic Automotive Speedometer Gauge + Monthly Availability (FY) -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
           
-          <!-- Chart 1A: Ultra-Modern Overall Availability Telemetry Card (5 cols on lg) -->
-          <div id="overallAvailabilityCard" class="lg:col-span-5 availability-hero-card p-5 flex flex-col justify-between">
-            <div id="gaugeAmbientGlow" class="availability-ambient-glow"></div>
-
-            <!-- Card Header -->
-            <div class="relative z-10 flex flex-wrap items-center justify-between gap-2 mb-1">
-              <div class="flex items-center gap-2.5">
-                <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-rose-500/15 via-amber-500/15 to-emerald-500/20 border border-emerald-500/25 flex items-center justify-center text-emerald-600 shrink-0">
-                  <i class="fa-solid fa-gauge-high text-xs"></i>
-                </div>
-                <div class="flex items-center gap-2">
-                  <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-800">Overall Availability</h4>
-                  <span id="gaugeStatusBadge" class="hidden"></span>
-                </div>
+          <!-- Chart 1A: Classic Automotive Speedometer Gauge ("Overall Availability") (5 cols on lg) -->
+          <div id="overallAvailabilityCard" class="lg:col-span-5 card-modern p-5 bg-white flex flex-col justify-between shadow-sm">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
+              <div class="flex items-center gap-2">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
+                  <i class="fa-solid fa-gauge text-emerald-600"></i> Overall Availability
+                </h4>
+                <span id="gaugeStatusBadge" class="hidden"></span>
               </div>
 
-              <!-- Curated Supercar Speedometer Theme Switcher -->
-              <div class="speedo-theme-dock" title="Speedometer Color Theme">
-                <button type="button" onclick="setSpeedometerColor('multi')" id="speedo-btn-multi" class="speedo-swatch is-active" style="background: linear-gradient(135deg, #E60012 0%, #F97316 48%, #10B981 100%);" title="Red · Orange · Green Speedometer" aria-label="Red Orange Green Speedometer"></button>
-                <button type="button" onclick="setSpeedometerColor('red')" id="speedo-btn-red" class="speedo-swatch" style="background: linear-gradient(135deg, #FF3B4E, #E60012);" title="Yokohama Crimson" aria-label="Crimson Theme"></button>
-                <button type="button" onclick="setSpeedometerColor('cyan')" id="speedo-btn-cyan" class="speedo-swatch" style="background: linear-gradient(135deg, #22D3EE, #2563EB);" title="Cyber Cyan" aria-label="Cyber Cyan Theme"></button>
-                <button type="button" onclick="setSpeedometerColor('emerald')" id="speedo-btn-emerald" class="speedo-swatch" style="background: linear-gradient(135deg, #34D399, #059669);" title="Emerald Pulse" aria-label="Emerald Theme"></button>
-                <button type="button" onclick="setSpeedometerColor('amber')" id="speedo-btn-amber" class="speedo-swatch" style="background: linear-gradient(135deg, #FBBF24, #EA580C);" title="Racing Orange" aria-label="Racing Orange Theme"></button>
+              <!-- Car Speedometer Color Options -->
+              <div class="flex items-center gap-1.5 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200" title="Speedometer Car Color Options">
+                <span class="text-[9px] font-bold uppercase text-slate-400 font-mono hidden sm:inline">Color:</span>
+                <button type="button" onclick="setSpeedometerColor('multi')" id="speedo-btn-multi" class="w-4 h-4 rounded-full bg-gradient-to-r from-red-500 via-amber-400 to-emerald-500 border border-slate-300 ring-2 ring-emerald-500 hover:scale-125 transition-all cursor-pointer" title="Car Tachometer (Multi-Color)" aria-label="Car Tachometer Multi-Color"></button>
+                <button type="button" onclick="setSpeedometerColor('red')" id="speedo-btn-red" class="w-4 h-4 rounded-full bg-[#E60012] border border-slate-300 hover:scale-125 transition-all cursor-pointer" title="Sport Red" aria-label="Sport Red"></button>
+                <button type="button" onclick="setSpeedometerColor('cyan')" id="speedo-btn-cyan" class="w-4 h-4 rounded-full bg-cyan-400 border border-slate-300 hover:scale-125 transition-all cursor-pointer" title="Electric Cyan" aria-label="Electric Cyan"></button>
+                <button type="button" onclick="setSpeedometerColor('emerald')" id="speedo-btn-emerald" class="w-4 h-4 rounded-full bg-emerald-500 border border-slate-300 hover:scale-125 transition-all cursor-pointer" title="Eco Green" aria-label="Eco Green"></button>
+                <button type="button" onclick="setSpeedometerColor('amber')" id="speedo-btn-amber" class="w-4 h-4 rounded-full bg-amber-500 border border-slate-300 hover:scale-125 transition-all cursor-pointer" title="Racing Amber" aria-label="Racing Amber"></button>
               </div>
             </div>
 
-            <!-- Precision 244° Red · Orange · Green Supercar Speedometer -->
-            <div class="relative z-10 flex flex-col items-center justify-center my-auto py-1">
-              <div class="w-full max-w-[310px] h-[212px] relative flex items-center justify-center">
-                <canvas id="gaugeAvailability" class="w-full h-full block"></canvas>
-                <!-- Unobstructed Center Digital Telemetry Readout -->
-                <div class="absolute inset-0 flex flex-col items-center justify-center pt-5 pointer-events-none select-none">
-                  <span id="gaugePercentText" class="availability-readout-value text-[2.15rem] sm:text-[2.45rem] font-black font-mono leading-none">100.00%</span>
-                  <span class="text-[9.5px] font-extrabold uppercase tracking-[0.22em] text-slate-400 mt-1.5">Availability</span>
-                  <span id="gaugeDeltaPill" class="availability-delta-pill mt-2 bg-emerald-500/10 text-emerald-600 border border-emerald-500/25">
-                    <i class="fa-solid fa-arrow-trend-up text-[8px]"></i> +1.00% vs 99% SLA
-                  </span>
+            <!-- Classic 180° Automotive Speedometer Gauge Container -->
+            <div class="relative flex flex-col items-center justify-center my-auto py-2">
+              <div class="w-full max-w-[280px] h-44 relative flex items-center justify-center">
+                <canvas id="gaugeAvailability"></canvas>
+                <!-- Gauge Center Value Readout -->
+                <div class="absolute inset-0 flex flex-col items-center justify-end pb-5 pointer-events-none">
+                  <span id="gaugePercentText" class="text-3xl sm:text-4xl font-black font-mono tracking-tight text-slate-900">100.00%</span>
+                  <span class="text-[10px] font-bold uppercase tracking-widest text-slate-400 mt-0.5">Availability</span>
                 </div>
               </div>
-
-              <!-- Precision SLA Benchmark Progress Strip -->
-              <div class="w-full max-w-[300px] px-2 mt-0.5">
-                <div class="flex items-center justify-between text-[10px] font-mono font-bold text-slate-400 mb-1">
-                  <span class="text-rose-500">0%</span>
-                  <span class="text-emerald-600 font-bold flex items-center gap-1">
-                    <i class="fa-solid fa-bullseye text-[9px]"></i> Target: &ge;99.0%
-                  </span>
-                  <span class="text-emerald-600">100%</span>
-                </div>
-                <div class="availability-sla-track">
-                  <div id="gaugeSlaBarFill" class="availability-sla-fill" style="width: 100%;"></div>
-                </div>
+              
+              <!-- Speedometer scale / target label -->
+              <div class="w-full max-w-[280px] flex items-center justify-between text-[10px] font-mono text-slate-400 font-bold px-4 border-t border-slate-100 pt-2 mt-1">
+                <span>0%</span>
+                <span class="text-emerald-600 font-bold flex items-center gap-1"><i class="fa-solid fa-bullseye"></i> Target: &ge;99.0%</span>
+                <span>100%</span>
               </div>
             </div>
 
-            <!-- Modern Operating Telemetry Metric Tiles -->
-            <div class="relative z-10 grid grid-cols-2 gap-2.5 pt-3 mt-2 border-t border-slate-200/70">
-              <div class="availability-metric-tile tile-uptime">
-                <div class="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center text-emerald-600 shrink-0">
-                  <i class="fa-solid fa-bolt text-xs"></i>
-                </div>
-                <div class="min-w-0 text-left">
-                  <span class="text-[9.5px] uppercase font-extrabold tracking-wider text-slate-500 block leading-tight">Total Uptime</span>
-                  <span id="gaugeUptimeHours" class="font-extrabold font-mono text-emerald-600 text-xs sm:text-sm tabular-nums block truncate mt-0.5">0 hrs</span>
-                </div>
+            <!-- Operating stats summary under gauge -->
+            <div class="grid grid-cols-2 gap-2 pt-3 border-t border-slate-100 text-center text-xs">
+              <div class="bg-slate-50 p-2 rounded-lg">
+                <span class="text-[10px] uppercase font-bold text-slate-400 block">Total Uptime</span>
+                <span id="gaugeUptimeHours" class="font-bold font-mono text-emerald-600 text-sm">0.0 hrs</span>
               </div>
-              <div class="availability-metric-tile tile-downtime">
-                <div class="w-8 h-8 rounded-xl bg-rose-500/15 border border-rose-500/25 flex items-center justify-center text-rose-600 shrink-0">
-                  <i class="fa-solid fa-clock-rotate-left text-xs"></i>
-                </div>
-                <div class="min-w-0 text-left">
-                  <span class="text-[9.5px] uppercase font-extrabold tracking-wider text-slate-500 block leading-tight">Total Downtime</span>
-                  <span id="gaugeDowntimeHours" class="font-extrabold font-mono text-rose-600 text-xs sm:text-sm tabular-nums block truncate mt-0.5">0.0 hrs</span>
-                </div>
+              <div class="bg-slate-50 p-2 rounded-lg">
+                <span class="text-[10px] uppercase font-bold text-slate-400 block">Total Downtime</span>
+                <span id="gaugeDowntimeHours" class="font-bold font-mono text-red-600 text-sm">0.0 hrs</span>
               </div>
             </div>
           </div>
@@ -2857,7 +2832,7 @@
   </footer>
 
   <!-- Application Logic -->
-  <script src="app.js?v=7.1"></script>
+  <script src="app.js?v=7.2"></script>
   <!-- Enterprise Observability & Advanced Visualizations Engine -->
   <script src="observability-dashboard.js?v=1.0"></script>
 
