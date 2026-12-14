@@ -115,8 +115,27 @@ async function main() {
   assert.ok(ciYaml.includes('npm run build:css'), 'CI workflow must verify Tailwind CSS build');
   console.log('▶ [Test 5] GitHub Actions CI workflow verified... ✅ PASSED');
 
+  // 6. Collapsible & responsive sidebar navigation checks
+  const appJs = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+  assert.ok(indexHtml.includes('id="appSidebar"'), 'index.html must define #appSidebar');
+  assert.ok(indexHtml.includes('id="btnToggleSidebarCollapse"'), 'Desktop collapse toggle missing');
+  assert.ok(indexHtml.includes('id="btnMobileSidebarToggle"'), 'Mobile drawer toggle missing');
+  assert.ok(indexHtml.includes('id="sidebarBackdrop"'), 'Mobile drawer backdrop missing');
+  for (const label of ['Downtime Entry', 'Dashboard', 'Incident Records', 'Full Overview', 'Master Settings']) {
+    assert.ok(indexHtml.includes(`class="sidebar-nav-title">${label}</span>`), `Sidebar missing item: ${label}`);
+  }
+  assert.ok(appJs.includes('window.toggleSidebarCollapse'), 'toggleSidebarCollapse handler missing');
+  assert.ok(appJs.includes('window.toggleMobileSidebar'), 'toggleMobileSidebar handler missing');
+  assert.ok(appJs.includes('btn.setAttribute("aria-current", "page")'), 'Active sidebar item must set aria-current="page"');
+  assert.ok(!appJs.includes('btn.className = "tab-btn text-xs"'), 'updateTabButtonsUI must not overwrite RBAC hidden class via className');
+  assert.ok(stylesCss.includes('.app-sidebar.is-collapsed') && stylesCss.includes('[data-theme="dark"] .app-sidebar'), 'Sidebar collapsed and dark theme styles required');
+  assert.ok(stylesCss.includes('.sidebar-nav-btn.hidden'), 'Sidebar buttons must honor .hidden when RBAC hides items');
+  const tokensCss = fs.readFileSync(path.join(ROOT, 'tokens.css'), 'utf8');
+  assert.ok(tokensCss.includes('.cmd-palette-backdrop.hidden'), 'Command palette backdrop must stay hidden until triggered');
+  console.log('▶ [Test 6] Responsive collapsible sidebar, RBAC & theme styling verified... ✅ PASSED');
+
   console.log('\n========================================================================');
-  console.log('SUMMARY: ALL 5 PERFORMANCE, A11Y, SEO & CI CHECKS PASSED (100%)');
+  console.log('SUMMARY: ALL 6 PERFORMANCE, A11Y, SEO, SIDEBAR & CI CHECKS PASSED (100%)');
   console.log('========================================================================');
 }
 

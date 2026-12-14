@@ -673,14 +673,17 @@ window.mountAuthenticatedApp = function(currentUser) {
     }
   }
 
+  initSidebarState();
   updateAuthUI(currentUser);
   const targetTab = (currentUser.allowedTabs && currentUser.allowedTabs.includes(activeTab)) ? activeTab : (currentUser.role === "OPERATOR" ? "entry" : "all");
   switchTab(targetTab);
+  updateMaintenanceLogCount();
 
   fetchAuthenticatedCloudData(currentUser);
 };
 
 window.unmountAuthenticatedApp = function() {
+  closeMobileSidebar();
   const gatekeeper = document.getElementById("adminGatekeeperSection");
   const appContainer = document.getElementById("downtimeAppContainer");
 
@@ -698,6 +701,11 @@ window.unmountAuthenticatedApp = function() {
   if (btnCloudSync) {
     btnCloudSync.classList.add("hidden");
     btnCloudSync.classList.remove("flex");
+  }
+  const btnMobileSidebar = document.getElementById("btnMobileSidebarToggle");
+  if (btnMobileSidebar) {
+    btnMobileSidebar.classList.add("hidden");
+    btnMobileSidebar.classList.remove("inline-flex", "lg:hidden");
   }
 
   updateAuthUI(null);
@@ -973,6 +981,7 @@ window.switchTab = function(tabName) {
 
   updateTabButtonsUI(tabName);
   updateViewsVisibility(tabName, user);
+  closeMobileSidebar();
 
   if (tabName === 'kpi' || tabName === 'all') {
     setTimeout(() => {
@@ -989,23 +998,112 @@ window.switchTab = function(tabName) {
   }
 };
 
-function updateTabButtonsUI(tabName) {
-  const btnEntry = document.getElementById("tabBtnEntry");
-  const btnKpi = document.getElementById("tabBtnKpi");
-  const btnLogs = document.getElementById("tabBtnLogs");
-  const btnAll = document.getElementById("tabBtnAll");
-  const btnSettings = document.getElementById("tabBtnSettings");
+const SIDEBAR_TAB_META = {
+  entry: { title: "Downtime Entry", icon: "fa-pen-to-square", activeClass: "active-tab-red" },
+  kpi: { title: "Dashboard", icon: "fa-chart-pie", activeClass: "active-tab" },
+  logs: { title: "Incident Records", icon: "fa-table-list", activeClass: "active-tab" },
+  all: { title: "Full Overview", icon: "fa-layer-group", activeClass: "active-tab" },
+  settings: { title: "Master Settings", icon: "fa-sliders", activeClass: "active-tab-red" }
+};
 
-  [btnEntry, btnKpi, btnLogs, btnAll, btnSettings].forEach(btn => {
-    if (btn) btn.className = "tab-btn text-xs";
+function updateTabButtonsUI(tabName) {
+  const btnMap = {
+    entry: document.getElementById("tabBtnEntry"),
+    kpi: document.getElementById("tabBtnKpi"),
+    logs: document.getElementById("tabBtnLogs"),
+    all: document.getElementById("tabBtnAll"),
+    settings: document.getElementById("tabBtnSettings")
+  };
+
+  Object.entries(btnMap).forEach(([key, btn]) => {
+    if (!btn) return;
+    btn.classList.remove("active-tab", "active-tab-red");
+    btn.removeAttribute("aria-current");
+    if (key === tabName) {
+      const meta = SIDEBAR_TAB_META[key] || { activeClass: "active-tab" };
+      btn.classList.add(meta.activeClass);
+      btn.setAttribute("aria-current", "page");
+    }
   });
 
-  if (tabName === 'entry' && btnEntry) btnEntry.className = "tab-btn active-tab-red text-xs";
-  else if (tabName === 'kpi' && btnKpi) btnKpi.className = "tab-btn active-tab text-xs";
-  else if (tabName === 'logs' && btnLogs) btnLogs.className = "tab-btn active-tab text-xs";
-  else if (tabName === 'all' && btnAll) btnAll.className = "tab-btn active-tab text-xs";
-  else if (tabName === 'settings' && btnSettings) btnSettings.className = "tab-btn active-tab-red text-xs";
+  const activeMeta = SIDEBAR_TAB_META[tabName] || SIDEBAR_TAB_META.entry;
+  const mobileTitle = document.getElementById("mobileActiveTabTitle");
+  const mobileIcon = document.getElementById("mobileActiveTabIcon");
+  if (mobileTitle) mobileTitle.textContent = activeMeta.title;
+  if (mobileIcon) mobileIcon.className = `fa-solid ${activeMeta.icon} text-xs`;
 }
+
+function initSidebarState() {
+  const sidebar = document.getElementById("appSidebar");
+  const collapseBtn = document.getElementById("btnToggleSidebarCollapse");
+  if (!sidebar) return;
+
+  let collapsed = false;
+  try {
+    collapsed = localStorage.getItem("YOKOHAMA_SIDEBAR_COLLAPSED") === "true";
+  } catch (e) {}
+
+  sidebar.classList.toggle("is-collapsed", collapsed);
+  if (collapseBtn) {
+    collapseBtn.setAttribute("aria-expanded", String(!collapsed));
+    collapseBtn.setAttribute("aria-label", collapsed ? "Expand sidebar" : "Collapse sidebar");
+    collapseBtn.title = collapsed ? "Expand sidebar" : "Collapse sidebar";
+  }
+}
+
+window.toggleSidebarCollapse = function() {
+  const sidebar = document.getElementById("appSidebar");
+  const collapseBtn = document.getElementById("btnToggleSidebarCollapse");
+  if (!sidebar) return;
+
+  const isCollapsed = sidebar.classList.toggle("is-collapsed");
+  try {
+    localStorage.setItem("YOKOHAMA_SIDEBAR_COLLAPSED", String(isCollapsed));
+  } catch (e) {}
+
+  if (collapseBtn) {
+    collapseBtn.setAttribute("aria-expanded", String(!isCollapsed));
+    collapseBtn.setAttribute("aria-label", isCollapsed ? "Expand sidebar" : "Collapse sidebar");
+    collapseBtn.title = isCollapsed ? "Expand sidebar" : "Collapse sidebar";
+  }
+
+  // Trigger chart/canvas reflow after width transition finishes
+  setTimeout(() => {
+    try { window.dispatchEvent(new Event("resize")); } catch (e) {}
+  }, 240);
+};
+
+window.toggleMobileSidebar = function() {
+  const sidebar = document.getElementById("appSidebar");
+  const backdrop = document.getElementById("sidebarBackdrop");
+  const toggleBtn = document.getElementById("btnMobileSidebarToggle");
+  if (!sidebar) return;
+
+  const opening = !sidebar.classList.contains("is-mobile-open");
+  sidebar.classList.toggle("is-mobile-open", opening);
+  if (backdrop) backdrop.classList.toggle("hidden", !opening);
+  if (toggleBtn) toggleBtn.setAttribute("aria-expanded", String(opening));
+  document.body.style.overflow = opening ? "hidden" : "";
+};
+
+window.closeMobileSidebar = function() {
+  const sidebar = document.getElementById("appSidebar");
+  const backdrop = document.getElementById("sidebarBackdrop");
+  const toggleBtn = document.getElementById("btnMobileSidebarToggle");
+  if (sidebar) sidebar.classList.remove("is-mobile-open");
+  if (backdrop) backdrop.classList.add("hidden");
+  if (toggleBtn) toggleBtn.setAttribute("aria-expanded", "false");
+  document.body.style.overflow = "";
+};
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    const sidebar = document.getElementById("appSidebar");
+    if (sidebar && sidebar.classList.contains("is-mobile-open")) {
+      closeMobileSidebar();
+    }
+  }
+});
 
 function updateViewsVisibility(tabName, user) {
   const gatekeeper = document.getElementById("adminGatekeeperSection");
@@ -1159,12 +1257,19 @@ function updateAuthUI(currentUser) {
   const tabBtnLogs = document.getElementById("tabBtnLogs");
   const tabBtnAll = document.getElementById("tabBtnAll");
   const tabBtnSettings = document.getElementById("tabBtnSettings");
+  const sidebarAdminGroup = document.getElementById("sidebarAdminGroup");
+  const sidebarCmdBtn = document.getElementById("sidebarCmdBtn");
+  const btnMobileSidebar = document.getElementById("btnMobileSidebarToggle");
 
   if (currentUser) {
     if (gatekeeper) gatekeeper.classList.add("hidden");
     if (appContainer) appContainer.classList.remove("hidden");
+    if (btnMobileSidebar) {
+      btnMobileSidebar.classList.remove("hidden");
+      btnMobileSidebar.classList.add("inline-flex", "lg:hidden");
+    }
 
-    // Role-based visibility of navigation tabs
+    // Role-based visibility of navigation sidebar items
     if (tabBtnEntry) {
       if (currentUser.allowedTabs.includes("entry")) tabBtnEntry.classList.remove("hidden");
       else tabBtnEntry.classList.add("hidden");
@@ -1181,9 +1286,35 @@ function updateAuthUI(currentUser) {
       if (currentUser.allowedTabs.includes("all")) tabBtnAll.classList.remove("hidden");
       else tabBtnAll.classList.add("hidden");
     }
+    const canSeeSettings = currentUser.allowedTabs.includes("settings");
     if (tabBtnSettings) {
-      if (currentUser.allowedTabs.includes("settings")) tabBtnSettings.classList.remove("hidden");
+      if (canSeeSettings) tabBtnSettings.classList.remove("hidden");
       else tabBtnSettings.classList.add("hidden");
+    }
+    if (sidebarAdminGroup) {
+      if (canSeeSettings) sidebarAdminGroup.classList.remove("hidden");
+      else sidebarAdminGroup.classList.add("hidden");
+    }
+    if (sidebarCmdBtn) {
+      if (currentUser.role === "OPERATOR") sidebarCmdBtn.classList.add("hidden");
+      else sidebarCmdBtn.classList.remove("hidden");
+    }
+
+    // Populate Sidebar Identity Footer
+    const sbName = document.getElementById("sidebarUserName");
+    const sbRole = document.getElementById("sidebarUserRole");
+    const sbAvatar = document.getElementById("sidebarUserAvatar");
+    if (sbName) sbName.textContent = currentUser.displayName || currentUser.username || "Plant User";
+    if (sbRole) sbRole.textContent = currentUser.role || "USER";
+    if (sbAvatar) {
+      const avatarMap = {
+        OPERATOR: { cls: "w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center text-xs font-extrabold shrink-0", icon: "fa-pen-to-square" },
+        SUPERVISOR: { cls: "w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center text-xs font-extrabold shrink-0", icon: "fa-chart-pie" },
+        ADMIN: { cls: "w-8 h-8 rounded-lg bg-[#E60012] text-white flex items-center justify-center text-xs font-extrabold shrink-0", icon: "fa-shield-halved" }
+      };
+      const av = avatarMap[currentUser.role] || avatarMap.ADMIN;
+      sbAvatar.className = av.cls;
+      sbAvatar.innerHTML = `<i class="fa-solid ${av.icon} text-[11px]"></i>`;
     }
 
     // Role-based visibility of export buttons (Supervisor & Admin only)
@@ -1258,6 +1389,10 @@ function updateAuthUI(currentUser) {
     if (btnCloudSync) {
       btnCloudSync.classList.add("hidden");
       btnCloudSync.classList.remove("flex");
+    }
+    if (btnMobileSidebar) {
+      btnMobileSidebar.classList.add("hidden");
+      btnMobileSidebar.classList.remove("inline-flex", "lg:hidden");
     }
     const btnEmptyLogs = document.getElementById("btnEmptyIncidentLogs");
     if (btnEmptyLogs) btnEmptyLogs.classList.add("hidden");
@@ -6180,6 +6315,10 @@ function updateMaintenanceLogCount() {
   const dbCountEl = document.getElementById("dbSettingsIncidentCount");
   if (dbCountEl) {
     dbCountEl.textContent = `${downtimeRecords.length} Incident Record${downtimeRecords.length === 1 ? '' : 's'}`;
+  }
+  const sidebarBadge = document.getElementById("sidebarRecordCountBadge");
+  if (sidebarBadge) {
+    sidebarBadge.textContent = String(downtimeRecords.length);
   }
 }
 window.updateMaintenanceLogCount = updateMaintenanceLogCount;

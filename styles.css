@@ -89,7 +89,334 @@ body {
   background: #94A3B8;
 }
 
-/* Navigation Tabs */
+/* Primary Collapsible Sidebar Navigation */
+.app-sidebar {
+  width: 264px;
+  background: #FFFFFF;
+  border-right: 1px solid #E2E8F0;
+  box-shadow: 4px 0 24px -12px rgba(15, 17, 21, 0.08);
+  transition: width 0.22s cubic-bezier(0.4, 0, 0.2, 1), transform 0.22s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.2s ease, border-color 0.2s ease;
+}
+
+@media (max-width: 1023.98px) {
+  .app-sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 50;
+    width: 280px;
+    max-width: 86vw;
+    transform: translateX(-105%);
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.35);
+  }
+  .app-sidebar.is-mobile-open {
+    transform: translateX(0);
+  }
+}
+
+@media (min-width: 1024px) {
+  .app-sidebar {
+    position: sticky;
+    top: 4rem;
+    height: calc(100vh - 4rem);
+    z-index: 30;
+  }
+  .app-sidebar.is-collapsed {
+    width: 78px;
+  }
+  .app-sidebar.is-collapsed .sidebar-text {
+    display: none;
+  }
+  .app-sidebar.is-collapsed .sidebar-top-bar {
+    justify-content: center;
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
+  .app-sidebar.is-collapsed #sidebarCollapseIcon {
+    transform: rotate(180deg);
+  }
+  .app-sidebar.is-collapsed .sidebar-nav-btn {
+    justify-content: center;
+    padding: 0.55rem;
+  }
+  .app-sidebar.is-collapsed .sidebar-cmd-btn,
+  .app-sidebar.is-collapsed .sidebar-user-card {
+    justify-content: center;
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
+  .app-sidebar.is-collapsed .sidebar-nav-btn[data-tooltip]:hover::after,
+  .app-sidebar.is-collapsed .sidebar-cmd-btn[data-tooltip]:hover::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    left: calc(100% + 10px);
+    top: 50%;
+    transform: translateY(-50%);
+    background: #0F1115;
+    color: #FFFFFF;
+    border: 1px solid #334155;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.4rem 0.7rem;
+    border-radius: 8px;
+    white-space: nowrap;
+    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.35);
+    pointer-events: none;
+    z-index: 60;
+  }
+}
+
+.sidebar-nav-btn {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #334155;
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.12s ease;
+  text-decoration: none;
+}
+
+.sidebar-nav-btn:hover {
+  background: #F1F5F9;
+  color: #0F172A;
+}
+
+.sidebar-nav-btn:focus-visible {
+  outline: 2px solid #E60012;
+  outline-offset: 2px;
+}
+
+.sidebar-nav-btn.hidden,
+.tab-btn.hidden,
+.btn-yoko-red.hidden,
+.btn-yoko-black.hidden,
+.btn-yoko-outline.hidden {
+  display: none;
+}
+
+.sidebar-active-bar {
+  position: absolute;
+  left: 0;
+  top: 20%;
+  bottom: 20%;
+  width: 3px;
+  border-radius: 0 4px 4px 0;
+  background: transparent;
+  transition: background-color 0.18s ease;
+}
+
+.sidebar-nav-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 0.85rem;
+  background: #F1F5F9;
+  color: #475569;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.sidebar-nav-btn:hover .sidebar-nav-icon {
+  background: #E2E8F0;
+  color: #0F172A;
+}
+
+.sidebar-nav-title {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.sidebar-nav-sub {
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: #64748B;
+  line-height: 1.25;
+  margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.sidebar-count-pill {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  padding: 0.125rem 0.45rem;
+  border-radius: 9999px;
+  background: #F1F5F9;
+  color: #475569;
+  border: 1px solid #E2E8F0;
+  flex-shrink: 0;
+}
+
+.sidebar-nav-btn.active-tab {
+  background: #0F1115;
+  color: #FFFFFF;
+  border-color: #0F1115;
+  box-shadow: 0 8px 20px -6px rgba(15, 17, 21, 0.38);
+}
+
+.sidebar-nav-btn.active-tab .sidebar-active-bar {
+  background: #E60012;
+}
+
+.sidebar-nav-btn.active-tab .sidebar-nav-icon {
+  background: rgba(255, 255, 255, 0.12);
+  color: #FFFFFF;
+}
+
+.sidebar-nav-btn.active-tab .sidebar-nav-sub {
+  color: #CBD5E1;
+}
+
+.sidebar-nav-btn.active-tab .sidebar-count-pill {
+  background: rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.sidebar-nav-btn.active-tab-red {
+  background: linear-gradient(135deg, #E60012 0%, #BE000F 100%);
+  color: #FFFFFF;
+  border-color: #E60012;
+  box-shadow: 0 8px 22px -6px rgba(230, 0, 18, 0.48);
+}
+
+.sidebar-nav-btn.active-tab-red .sidebar-active-bar {
+  background: #FFFFFF;
+}
+
+.sidebar-nav-btn.active-tab-red .sidebar-nav-icon {
+  background: rgba(255, 255, 255, 0.18);
+  color: #FFFFFF;
+}
+
+.sidebar-nav-btn.active-tab-red .sidebar-nav-sub {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.sidebar-nav-btn.active-tab-red .sidebar-count-pill {
+  background: rgba(255, 255, 255, 0.2);
+  color: #FFFFFF;
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+/* Dark & Control-Room Sidebar Overrides */
+[data-theme="dark"] .app-sidebar,
+[data-theme="control-room"] .app-sidebar {
+  background: var(--bg-card);
+  border-right-color: var(--border-card);
+  box-shadow: 4px 0 24px -10px rgba(0, 0, 0, 0.55);
+}
+
+[data-theme="dark"] .app-sidebar .sidebar-top-bar,
+[data-theme="control-room"] .app-sidebar .sidebar-top-bar,
+[data-theme="dark"] .app-sidebar .sidebar-footer,
+[data-theme="control-room"] .app-sidebar .sidebar-footer,
+[data-theme="dark"] #sidebarAdminGroup,
+[data-theme="control-room"] #sidebarAdminGroup {
+  border-color: var(--border-card);
+}
+
+[data-theme="dark"] .app-sidebar .sidebar-group-label,
+[data-theme="control-room"] .app-sidebar .sidebar-group-label,
+[data-theme="dark"] .app-sidebar .sidebar-nav-sub,
+[data-theme="control-room"] .app-sidebar .sidebar-nav-sub {
+  color: var(--text-muted);
+}
+
+[data-theme="dark"] .sidebar-nav-btn,
+[data-theme="control-room"] .sidebar-nav-btn {
+  color: var(--text-secondary);
+}
+
+[data-theme="dark"] .sidebar-nav-btn:hover,
+[data-theme="control-room"] .sidebar-nav-btn:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+[data-theme="dark"] .sidebar-nav-icon,
+[data-theme="control-room"] .sidebar-nav-icon {
+  background: var(--bg-card-subtle);
+  color: var(--text-secondary);
+}
+
+[data-theme="dark"] .sidebar-nav-btn.active-tab,
+[data-theme="control-room"] .sidebar-nav-btn.active-tab {
+  background: #1E293B;
+  color: #FFFFFF;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .sidebar-nav-btn.active-tab .sidebar-nav-sub,
+[data-theme="control-room"] .sidebar-nav-btn.active-tab .sidebar-nav-sub {
+  color: #CBD5E1;
+}
+
+[data-theme="dark"] .sidebar-nav-btn.active-tab-red .sidebar-nav-sub,
+[data-theme="control-room"] .sidebar-nav-btn.active-tab-red .sidebar-nav-sub {
+  color: rgba(255, 255, 255, 0.88);
+}
+
+[data-theme="dark"] .sidebar-count-pill,
+[data-theme="control-room"] .sidebar-count-pill {
+  background: var(--bg-card-subtle);
+  color: var(--text-secondary);
+  border-color: var(--border-card);
+}
+
+[data-theme="dark"] .sidebar-cmd-btn,
+[data-theme="control-room"] .sidebar-cmd-btn,
+[data-theme="dark"] .sidebar-user-card,
+[data-theme="control-room"] .sidebar-user-card,
+[data-theme="dark"] #btnToggleSidebarCollapse,
+[data-theme="control-room"] #btnToggleSidebarCollapse,
+[data-theme="dark"] #btnCloseMobileSidebar,
+[data-theme="control-room"] #btnCloseMobileSidebar {
+  background: var(--bg-card-subtle);
+  border-color: var(--border-card);
+  color: var(--text-primary);
+}
+
+[data-theme="dark"] #sidebarUserName,
+[data-theme="control-room"] #sidebarUserName {
+  color: var(--text-primary);
+}
+
+[data-theme="dark"] #sidebarUserRole,
+[data-theme="control-room"] #sidebarUserRole {
+  color: var(--text-muted);
+}
+
+[data-theme="dark"] #mobileSidebarBar,
+[data-theme="control-room"] #mobileSidebarBar {
+  background: var(--bg-card);
+  border-bottom-color: var(--border-card);
+}
+
+[data-theme="dark"] #mobileActiveTabTitle,
+[data-theme="control-room"] #mobileActiveTabTitle {
+  color: var(--text-primary);
+}
+
+/* Legacy Tab Button Fallback */
 .tab-btn {
   padding: 0.55rem 1.15rem;
   border-radius: 10px;

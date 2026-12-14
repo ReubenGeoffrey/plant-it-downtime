@@ -317,6 +317,9 @@
   justify-content: center;
   padding-top: 15vh;
 }
+.cmd-palette-backdrop.hidden {
+  display: none;
+}
 .cmd-palette-modal {
   width: 100%;
   max-width: 620px;
