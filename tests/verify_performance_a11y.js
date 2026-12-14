@@ -44,12 +44,30 @@ async function main() {
   assert.ok(!/@import\s+url\(/i.test(stylesCss), 'styles.css must not use render-blocking @import url()');
   console.log(`▶ [Test 2] Zero render-blocking scripts (${scriptTags.length} deferred) & no CSS @import... ✅ PASSED`);
 
-  // 3. SEO & Accessibility fixes
+  // 3. SEO, Accessibility & Minimalist Copy / Login Icon Fixes
   assert.ok(/<meta\s+name="description"\s+content="[^"]{40,}"/i.test(indexHtml), 'index.html must include descriptive meta description');
-  assert.ok(!indexHtml.includes('text-xs text-slate-400 font-medium mt-1">Enter your authorized'), 'Login subtitle must meet WCAG AA contrast');
+  assert.ok(!indexHtml.includes('Enter your authorized username'), 'Verbose login subtitle must be removed');
   assert.ok(!indexHtml.includes('text-slate-500 text-[11px] ml-2 hidden sm:inline">&bull; Yokohama Tire Operations'), 'Footer subtitle must meet WCAG AA contrast');
   assert.ok(/onclick="togglePasswordVisibility\(\)"[^>]*w-9 h-9[^>]*aria-label="Toggle password visibility"/.test(indexHtml), 'Password toggle button must be >= 36x36px with aria-label');
-  console.log('▶ [Test 3] Lighthouse SEO & Accessibility fixes verified... ✅ PASSED');
+  const twInputCss = fs.readFileSync(path.join(ROOT, 'tailwind-input.css'), 'utf8');
+  assert.ok(twInputCss.includes('@layer components') && twInputCss.includes('.form-input-modern') && twInputCss.includes('.btn-yoko-red'), 'tailwind-input.css must declare component base styles in @layer components');
+  assert.ok(indexHtml.includes('id="adminUsername"') && indexHtml.includes('form-input-modern pl-10 pr-4'), 'Login username input must reserve 40px left icon padding');
+  assert.ok(indexHtml.includes('id="adminPassword"') && indexHtml.includes('form-input-modern pl-10 pr-11'), 'Login password input must reserve 40px left & 44px right icon padding');
+  for (const filler of [
+    'Unified 2D &amp; 3D Visualizer Core',
+    'Click legend series to toggle category layers',
+    'Benchmark target threshold',
+    'Ranked by aggregate outage duration',
+    'vital few threshold',
+    'Continuous Bands: Critical',
+    'Click any cell to filter dashboard records',
+    'Real-time incident spans across machinery',
+    'Real-time plant IT reliability, downtime telemetry',
+    'RULE-BASED AI'
+  ]) {
+    assert.ok(!indexHtml.includes(filler), `AI filler copy must be removed: ${filler}`);
+  }
+  console.log('▶ [Test 3] Lighthouse SEO, Accessibility, login icon spacing & minimalist UI copy verified... ✅ PASSED');
 
   // 4. Behavioral test of asset-loader.js in sandboxed VM (SRI enforcement + deduplication + zero Firebase load when unconfigured)
   const appendedScripts = [];

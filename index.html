@@ -15,11 +15,11 @@
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
 
   <!-- Precompiled Tailwind CSS (zero runtime JIT overhead, zero unpinned CDN script) -->
-  <link rel="stylesheet" href="tailwind.generated.css?v=1.1">
+  <link rel="stylesheet" href="tailwind.generated.css?v=1.2">
 
   <!-- Custom Yokohama Theme Stylesheet & Observability Design Tokens -->
   <link rel="stylesheet" href="tokens.css?v=1.0">
-  <link rel="stylesheet" href="styles.css?v=2.9">
+  <link rel="stylesheet" href="styles.css?v=3.0">
 
   <!-- Non-blocking Fonts & Icons (promoted to media="all" by asset-loader.js) -->
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" media="print" data-async-css>
@@ -94,24 +94,27 @@
             <i class="fa-solid fa-industry text-2xl"></i>
           </div>
           <h2 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight uppercase">Plant Portal Sign In</h2>
-          <p class="text-xs text-slate-600 font-medium mt-1">Enter your authorized username &amp; password</p>
         </div>
 
         <form id="adminLoginForm" class="space-y-4">
           <div>
             <label class="form-label-modern" for="adminUsername">Username</label>
-            <div class="relative">
-              <input type="text" id="adminUsername" required value="" class="form-input-modern pl-9 font-medium" placeholder="Username" autocomplete="username">
-              <i class="fa-solid fa-user absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+            <div class="relative flex items-center">
+              <span class="pointer-events-none absolute inset-y-0 left-0 w-10 flex items-center justify-center text-slate-400">
+                <i class="fa-solid fa-user text-sm"></i>
+              </span>
+              <input type="text" id="adminUsername" required value="" class="form-input-modern pl-10 pr-4 font-medium" placeholder="Username" autocomplete="username">
             </div>
           </div>
 
           <div>
             <label class="form-label-modern" for="adminPassword">Password</label>
-            <div class="relative">
-              <input type="password" id="adminPassword" required value="" class="form-input-modern pl-9 pr-11 font-medium" placeholder="Enter password" autocomplete="current-password">
-              <i class="fa-solid fa-key absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
-              <button type="button" onclick="togglePasswordVisibility()" class="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center rounded-md text-slate-500 hover:text-slate-700 text-sm" title="Toggle password visibility" aria-label="Toggle password visibility">
+            <div class="relative flex items-center">
+              <span class="pointer-events-none absolute inset-y-0 left-0 w-10 flex items-center justify-center text-slate-400">
+                <i class="fa-solid fa-key text-sm"></i>
+              </span>
+              <input type="password" id="adminPassword" required value="" class="form-input-modern pl-10 pr-11 font-medium" placeholder="Password" autocomplete="current-password">
+              <button type="button" onclick="togglePasswordVisibility()" class="absolute right-1 inset-y-0 my-auto w-9 h-9 flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer text-sm" title="Toggle password visibility" aria-label="Toggle password visibility">
                 <i id="togglePassIcon" class="fa-solid fa-eye"></i>
               </button>
             </div>
@@ -165,27 +168,24 @@
           <button id="tabBtnEntry" type="button" onclick="switchTab('entry')" data-tooltip="Downtime Entry" title="Downtime Entry" class="sidebar-nav-btn active-tab-red">
             <span class="sidebar-active-bar" aria-hidden="true"></span>
             <span class="sidebar-nav-icon"><i class="fa-solid fa-pen-to-square"></i></span>
-            <span class="sidebar-text flex flex-col items-start text-left min-w-0 flex-1">
+            <span class="sidebar-text flex items-center text-left min-w-0 flex-1">
               <span class="sidebar-nav-title">Downtime Entry</span>
-              <span class="sidebar-nav-sub">Log shift incident</span>
             </span>
           </button>
 
           <button id="tabBtnKpi" type="button" onclick="switchTab('kpi')" data-tooltip="Dashboard" title="Dashboard" class="sidebar-nav-btn">
             <span class="sidebar-active-bar" aria-hidden="true"></span>
             <span class="sidebar-nav-icon"><i class="fa-solid fa-chart-pie"></i></span>
-            <span class="sidebar-text flex flex-col items-start text-left min-w-0 flex-1">
+            <span class="sidebar-text flex items-center text-left min-w-0 flex-1">
               <span class="sidebar-nav-title">Dashboard</span>
-              <span class="sidebar-nav-sub">Availability &amp; KPIs</span>
             </span>
           </button>
 
           <button id="tabBtnLogs" type="button" onclick="switchTab('logs')" data-tooltip="Incident Records" title="Incident Records" class="sidebar-nav-btn">
             <span class="sidebar-active-bar" aria-hidden="true"></span>
             <span class="sidebar-nav-icon"><i class="fa-solid fa-table-list"></i></span>
-            <span class="sidebar-text flex flex-col items-start text-left min-w-0 flex-1">
+            <span class="sidebar-text flex items-center text-left min-w-0 flex-1">
               <span class="sidebar-nav-title">Incident Records</span>
-              <span class="sidebar-nav-sub">Search &amp; audit logs</span>
             </span>
             <span id="sidebarRecordCountBadge" class="sidebar-text sidebar-count-pill">0</span>
           </button>
@@ -193,9 +193,8 @@
           <button id="tabBtnAll" type="button" onclick="switchTab('all')" data-tooltip="Full Overview" title="Full Overview" class="sidebar-nav-btn">
             <span class="sidebar-active-bar" aria-hidden="true"></span>
             <span class="sidebar-nav-icon"><i class="fa-solid fa-layer-group"></i></span>
-            <span class="sidebar-text flex flex-col items-start text-left min-w-0 flex-1">
+            <span class="sidebar-text flex items-center text-left min-w-0 flex-1">
               <span class="sidebar-nav-title">Full Overview</span>
-              <span class="sidebar-nav-sub">Combined plant view</span>
             </span>
           </button>
         </div>
@@ -207,9 +206,8 @@
           <button id="tabBtnSettings" type="button" onclick="switchTab('settings')" data-tooltip="Master Settings" title="Master Settings (Admin Only)" class="sidebar-nav-btn hidden">
             <span class="sidebar-active-bar" aria-hidden="true"></span>
             <span class="sidebar-nav-icon"><i class="fa-solid fa-sliders"></i></span>
-            <span class="sidebar-text flex flex-col items-start text-left min-w-0 flex-1">
+            <span class="sidebar-text flex items-center text-left min-w-0 flex-1">
               <span class="sidebar-nav-title">Master Settings</span>
-              <span class="sidebar-nav-sub">Machines, users &amp; DB</span>
             </span>
           </button>
         </div>
@@ -615,7 +613,6 @@
                 <h3 class="text-base font-black text-slate-900 tracking-tight uppercase">OPERATIONAL OBSERVABILITY DASHBOARD</h3>
                 <span id="activePresetBadge" class="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-slate-900 text-white font-mono">Preset: EXECUTIVE</span>
               </div>
-              <p class="text-xs text-slate-500 mt-0.5 font-medium">Real-time plant IT reliability, downtime telemetry & failure forensics</p>
             </div>
           </div>
 
@@ -1182,12 +1179,9 @@
           <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-2 border-b-2 border-blue-600 gap-3">
             <div class="flex items-center gap-2.5">
               <span class="w-3 h-3 rounded-full bg-blue-600 animate-pulse"></span>
-              <div>
-                <h3 class="text-sm font-black uppercase tracking-wider text-slate-800 flex items-center gap-2">
-                  <i class="fa-solid fa-chart-column text-blue-600"></i> Advanced Bar Charts &amp; Observability Studio
-                </h3>
-                <span class="text-[11px] text-slate-500 font-medium">Unified 2D &amp; 3D Visualizer Core • Crosshair Forensics • Continuous Availability Bands</span>
-              </div>
+              <h3 class="text-sm font-black uppercase tracking-wider text-slate-800 flex items-center gap-2">
+                <i class="fa-solid fa-chart-column text-blue-600"></i> Advanced Bar Charts &amp; Observability Studio
+              </h3>
             </div>
 
             <!-- 2D vs 3D Studio Mode Toggle -->
@@ -1226,9 +1220,6 @@
             <!-- 3D Canvas Viewport -->
             <div class="canvas-3d-container relative">
               <canvas id="canvas3dDashboard" class="w-full h-full block"></canvas>
-              <div id="canvas3dOverlay" class="canvas-3d-overlay text-white text-xs font-mono bg-slate-950/80 px-3 py-1.5 rounded-lg border border-slate-800 backdrop-blur-xs">
-                <span class="text-slate-400">Drag to Orbit • Scroll to Zoom • Hover pillars for telemetry</span>
-              </div>
             </div>
           </div>
 
@@ -1243,12 +1234,9 @@
               <!-- Chart 1: Stacked Bar (Category inside Area) -->
               <div class="card-modern p-5 bg-white shadow-sm border border-slate-200 rounded-xl relative">
                 <div class="flex items-center justify-between mb-3">
-                  <div>
-                    <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2">
-                      <i class="fa-solid fa-layer-group text-blue-600"></i> Stacked Downtime by Category per Area
-                    </h4>
-                    <span class="text-[10px] text-slate-400">Click legend series to toggle category layers</span>
-                  </div>
+                  <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-layer-group text-blue-600"></i> Stacked Downtime by Category per Area
+                  </h4>
                   <span class="text-[10px] font-mono text-slate-400 font-bold">Hours</span>
                 </div>
                 <div class="h-68 relative">
@@ -1259,12 +1247,9 @@
               <!-- Chart 2: Grouped Comparison (This Mo vs Last Mo vs Target) -->
               <div class="card-modern p-5 bg-white shadow-sm border border-slate-200 rounded-xl relative">
                 <div class="flex items-center justify-between mb-3">
-                  <div>
-                    <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2">
-                      <i class="fa-solid fa-chart-bar text-emerald-600"></i> Grouped Variance: Current vs Prior vs Target
-                    </h4>
-                    <span class="text-[10px] text-slate-400">Benchmark target threshold (&lt;4.0 hrs per area)</span>
-                  </div>
+                  <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-chart-bar text-emerald-600"></i> Grouped Variance: Current vs Prior vs Target
+                  </h4>
                   <span class="text-[10px] font-mono text-slate-400 font-bold">Hours</span>
                 </div>
                 <div class="h-68 relative">
@@ -1280,12 +1265,9 @@
               <!-- Chart 3: Horizontal Ranked Bars (Top 10 Machines by Downtime) -->
               <div class="card-modern p-5 bg-white shadow-sm border border-slate-200 rounded-xl relative">
                 <div class="flex items-center justify-between mb-3">
-                  <div>
-                    <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2">
-                      <i class="fa-solid fa-ranking-star text-[#E60012]"></i> Top 10 High-Impact Machinery Losses
-                    </h4>
-                    <span class="text-[10px] text-slate-400">Ranked by aggregate outage duration (Click bar to drill down)</span>
-                  </div>
+                  <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-ranking-star text-[#E60012]"></i> Top 10 High-Impact Machinery Losses
+                  </h4>
                   <button type="button" onclick="toggleAllOffendersModal()" class="text-[10px] font-bold text-red-600 hover:text-red-800 underline font-mono">
                     View All
                   </button>
@@ -1298,13 +1280,10 @@
               <!-- Chart 4: Pareto 80/20 Failure Breakdown -->
               <div class="card-modern p-5 bg-white shadow-sm border border-slate-200 rounded-xl relative">
                 <div class="flex items-center justify-between mb-3">
-                  <div>
-                    <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2">
-                      <i class="fa-solid fa-arrow-trend-up text-amber-600"></i> Pareto 80/20 Failure Root-Cause Analysis
-                    </h4>
-                    <span class="text-[10px] text-slate-400">Bars = Hours Lost • Line = Cumulative Loss % (80% vital few threshold)</span>
-                  </div>
-                  <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 font-bold">80/20 RULE</span>
+                  <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-arrow-trend-up text-amber-600"></i> Pareto 80/20 Failure Root-Cause Analysis
+                  </h4>
+                  <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 font-bold">80/20</span>
                 </div>
                 <div class="h-68 relative">
                   <canvas id="chartParetoCanvas"></canvas>
@@ -1319,12 +1298,9 @@
               <!-- Chart 5: Bullet Availability Bars with Continuous Bands -->
               <div class="card-modern p-5 bg-white shadow-sm border border-slate-200 rounded-xl relative">
                 <div class="flex items-center justify-between mb-3">
-                  <div>
-                    <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2">
-                      <i class="fa-solid fa-bullseye text-emerald-600"></i> Bullet Availability vs Enterprise Target
-                    </h4>
-                    <span class="text-[10px] text-slate-400">Continuous Bands: Critical (&lt;95%) • Warning (95-&lt;99%) • Optimal (&ge;99%)</span>
-                  </div>
+                  <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-bullseye text-emerald-600"></i> Bullet Availability vs Target
+                  </h4>
                   <span class="text-[10px] font-mono text-emerald-600 font-bold">&ge;99.0% Target</span>
                 </div>
                 <div class="h-68 relative">
@@ -1380,21 +1356,17 @@
               <div class="flex items-center gap-2.5">
                 <span class="w-3 h-3 rounded-full bg-emerald-600 animate-pulse"></span>
                 <h3 class="text-sm font-black uppercase tracking-wider text-slate-800 flex items-center gap-2">
-                  <i class="fa-solid fa-microchip text-emerald-600"></i> Observability Forensics &amp; Reliability Intelligence
+                  <i class="fa-solid fa-microchip text-emerald-600"></i> Reliability &amp; SLA Overview
                 </h3>
               </div>
-              <span class="text-xs font-semibold text-slate-500 hidden sm:inline">Telemetry &amp; SLA Compliance</span>
             </div>
 
             <!-- Module 1: 30-Day Availability Heatmap Matrix -->
             <div class="card-modern p-5 bg-white shadow-sm border border-slate-200 rounded-xl">
               <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
-                <div>
-                  <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2">
-                    <i class="fa-solid fa-table-cells text-emerald-600"></i> 30-Day Operational Availability Heatmap
-                  </h4>
-                  <span class="text-[10px] text-slate-400">Click any cell to filter dashboard records directly by Date and Area</span>
-                </div>
+                <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2">
+                  <i class="fa-solid fa-table-cells text-emerald-600"></i> 30-Day Operational Availability Heatmap
+                </h4>
                 <div class="flex items-center gap-3 text-[10px] font-semibold text-slate-600">
                   <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-emerald-500"></span> &ge;99%</span>
                   <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-amber-500"></span> 95-&lt;99%</span>
@@ -1414,13 +1386,12 @@
               <!-- Gantt-Style Incident Timeline (7 cols) -->
               <div class="lg:col-span-7 card-modern p-5 bg-white shadow-sm border border-slate-200 rounded-xl flex flex-col justify-between">
                 <div>
-                  <div class="flex items-center justify-between mb-2">
+                  <div class="flex items-center justify-between mb-3">
                     <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2">
-                      <i class="fa-solid fa-timeline text-blue-600"></i> Chronological Incident Timeline (Gantt)
+                      <i class="fa-solid fa-timeline text-blue-600"></i> Incident Timeline (Gantt)
                     </h4>
-                    <span class="text-[10px] font-mono text-slate-400 font-bold">Recent Incidents</span>
+                    <span class="text-[10px] font-mono text-slate-400 font-bold">Recent</span>
                   </div>
-                  <p class="text-[10px] text-slate-400 mb-3">Real-time incident spans across machinery. Pulsing bar indicates actively unclosed outage.</p>
                 </div>
                 <div id="ganttTimelineContainer" class="space-y-2.5 min-h-[220px]">
                   <!-- Populated dynamically -->
@@ -1440,11 +1411,9 @@
                   </div>
                   <div class="my-2 flex items-baseline gap-2">
                     <span class="text-2xl font-black font-mono text-purple-700" id="forecastAvailVal">99.15%</span>
-                    <span class="text-xs text-slate-400 font-medium">projected next period availability</span>
+                    <span class="text-xs text-slate-500 font-medium">next period</span>
                   </div>
-                  <div class="text-[11px] text-slate-500 leading-relaxed" id="forecastDetailText">
-                    Based on a 3-period weighted exponential moving average. Projected downtime risk is low with expected aggregate loss of ~12.5 hrs.
-                  </div>
+                  <div class="text-[11px] text-slate-500 leading-relaxed" id="forecastDetailText"></div>
                 </div>
 
                 <!-- 2-Sigma Outlier Anomaly Card -->
@@ -1470,12 +1439,9 @@
               <!-- MTBF & Area Reliability Scores -->
               <div class="card-modern p-5 bg-white shadow-sm border border-slate-200 rounded-xl">
                 <div class="flex items-center justify-between mb-3">
-                  <div>
-                    <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2">
-                      <i class="fa-solid fa-shield-halved text-emerald-600"></i> MTBF &amp; Area Reliability Index
-                    </h4>
-                    <span class="text-[10px] text-slate-400">Mean Time Between Failures &amp; Operational Health Score (0-100)</span>
-                  </div>
+                  <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-shield-halved text-emerald-600"></i> MTBF &amp; Area Reliability Index
+                  </h4>
                   <span class="text-[10px] font-mono text-slate-400 font-bold">Health Score</span>
                 </div>
                 <div id="mtbfScoresContainer" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -1486,12 +1452,9 @@
               <!-- SLA Tracker: ATC vs MELSS -->
               <div class="card-modern p-5 bg-white shadow-sm border border-slate-200 rounded-xl">
                 <div class="flex items-center justify-between mb-3">
-                  <div>
-                    <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2">
-                      <i class="fa-solid fa-handshake-angle text-blue-600"></i> SLA Resolution Compliance (ATC vs MELSS)
-                    </h4>
-                    <span class="text-[10px] text-slate-400">Target: &lt;60 min resolution on production-impacting outages</span>
-                  </div>
+                  <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-handshake-angle text-blue-600"></i> SLA Resolution Compliance (ATC vs MELSS)
+                  </h4>
                   <span class="text-[10px] font-mono text-blue-600 font-bold">&lt;60m Target</span>
                 </div>
                 <div id="slaTrackerContainer" class="space-y-4">
@@ -1501,19 +1464,17 @@
 
             </div>
 
-            <!-- Module 4: Deterministic Smart Insights Panel & Top Offenders Table -->
+            <!-- Module 4: Key Insights Panel & Top Offenders Table -->
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
               
-              <!-- Smart Insights Panel (5 cols) -->
+              <!-- Key Insights Panel (5 cols) -->
               <div class="lg:col-span-5 card-modern p-5 bg-white shadow-sm border border-slate-200 rounded-xl flex flex-col justify-between">
                 <div>
-                  <div class="flex items-center justify-between mb-2">
+                  <div class="flex items-center justify-between mb-3">
                     <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2">
-                      <i class="fa-solid fa-lightbulb text-amber-500"></i> Deterministic Smart Insights
+                      <i class="fa-solid fa-lightbulb text-amber-500"></i> Key Insights
                     </h4>
-                    <span class="text-[9px] font-bold uppercase px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-mono">RULE-BASED AI</span>
                   </div>
-                  <p class="text-[10px] text-slate-400 mb-3">Auto-generated operational findings derived from active incident records.</p>
                 </div>
                 <div id="smartInsightsContainer" class="space-y-2.5 max-h-[300px] overflow-y-auto pr-1">
                   <!-- Populated dynamically -->
@@ -1523,13 +1484,12 @@
               <!-- Top Offenders & Chronic Issues Table (7 cols) -->
               <div class="lg:col-span-7 card-modern p-5 bg-white shadow-sm border border-slate-200 rounded-xl flex flex-col justify-between">
                 <div>
-                  <div class="flex items-center justify-between mb-2">
+                  <div class="flex items-center justify-between mb-3">
                     <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2">
                       <i class="fa-solid fa-triangle-exclamation text-rose-600"></i> Top Offenders &amp; Chronic Outages
                     </h4>
-                    <span class="text-[10px] font-mono text-rose-600 font-bold">&gt;3 Incidents = Chronic Flag</span>
+                    <span class="text-[10px] font-mono text-rose-600 font-bold">&gt;3 = Chronic</span>
                   </div>
-                  <p class="text-[10px] text-slate-400 mb-3">Equipment driving highest operational loss in current period.</p>
                 </div>
                 <div class="overflow-x-auto">
                   <table class="w-full text-left border-collapse">
@@ -2371,7 +2331,7 @@
                     <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> CHECKING...
                   </span>
                 </div>
-                <p id="dbHealthMetaText" class="text-[11px] text-slate-500 font-mono mt-0.5">Supabase PostgreSQL • Live Telemetry Diagnostics</p>
+                <p id="dbHealthMetaText" class="text-[11px] text-slate-500 font-mono mt-0.5">Supabase PostgreSQL</p>
               </div>
             </div>
 
