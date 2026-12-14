@@ -52,8 +52,9 @@ console.log('✅ TEST 2 PASSED\n');
 // 3. Verify HTML Integration
 console.log('▶ [Test 3] HTML Markup Integration in index.html...');
 const indexHtml = fs.readFileSync('index.html', 'utf8');
+const assetLoaderJs = fs.readFileSync('asset-loader.js', 'utf8');
 assert(indexHtml.includes('tokens.css?v=1.0'), 'tokens.css link missing');
-assert(indexHtml.includes('three.min.js'), 'Three.js CDN missing');
+assert(indexHtml.includes('three.min.js') || assetLoaderJs.includes('three.min.js'), 'Three.js CDN missing');
 assert(indexHtml.includes('observability-dashboard.js?v=1.0'), 'observability-dashboard.js script missing');
 assert(indexHtml.includes('id="sectionAdvancedBars"'), 'Advanced bars container missing');
 assert(indexHtml.includes('id="chartStackedCategoryCanvas"'), 'Stacked canvas missing');

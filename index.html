@@ -3,66 +3,40 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Yokohama Tire Manufacturing Plant IT Downtime Management Portal for real-time shift logging, availability KPIs, and incident analytics.">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
   <title>Plant IT Downtime Management Portal</title>
-  
-  <!-- Tailwind CSS CDN -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  
-  <!-- Font Awesome Icons -->
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha384-t1nt8BQoYMLFN5p42tRAtuAAFQaCQODekUVeKKZrEnEyp4H2R0RHFz0KWpmj7i8g" crossorigin="anonymous">
-  
-  <!-- Chart.js for Live Plant Analytics -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.2/dist/chart.umd.min.js" integrity="sha384-wFIO1nJgUOP2XDesMi2Xqyej8+jLnzOfBrJbdvz7Pp+UI88xOiL08fKFupi2KqR0" crossorigin="anonymous"></script>
-  
-  <!-- Three.js for 3D Visualizer Studio (Local with CDN fallback) -->
-  <script defer src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js" integrity="sha384-qOkzR5Ke/XkQxuGVJ9hpFEpDlcoLtWwVYhnJf06cLIZa2vaIptSqaubivErzmD5O" crossorigin="anonymous"></script>
-  
-  <!-- ExcelJS & FileSaver for Rich Premium Styled Excel Export (Locally Bundled) -->
-  <script src="exceljs.min.js"></script>
-  <script src="FileSaver.min.js"></script>
-  
-  <!-- SheetJS 0.20.3 (Patched against CVE-2023-30533 & CVE-2024-22363) with Subresource Integrity -->
-  <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT" crossorigin="anonymous"></script>
-  
-  <!-- Supabase Cloud SDK v2 & Data Layer (Locally Bundled) -->
-  <script src="supabase.min.js"></script>
-  <script src="supabase-client.js?v=3.7"></script>
 
-  <!-- Firebase Cloud SDK v10 (Pinned with Subresource Integrity) -->
-  <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js" integrity="sha384-4gq9w/AGf72FXdNQ3Kn3EqWP7633NbCMjpYHt8YCZyXf23o2opcuAr4cif41tLrC" crossorigin="anonymous"></script>
-  <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js" integrity="sha384-xtdq4MQqPj1dB5DQsuw9O7dh4kHhMP/Wp5u8O1jiaWiou13ZfJIgiccjtVK2pBhL" crossorigin="anonymous"></script>
-  <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js" integrity="sha384-Qgqc/HETq5lqJnRDqWnV1AZGw3pgMYNUVaqLLN1W/55XuWK94epwbCQrOvdoh1Zo" crossorigin="anonymous"></script>
-  <script defer src="firebase-client.js?v=1.2"></script>
-  
+  <!-- Preconnect to external font & icon origins -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+
+  <!-- Precompiled Tailwind CSS (zero runtime JIT overhead, zero unpinned CDN script) -->
+  <link rel="stylesheet" href="tailwind.generated.css?v=1.0">
+
   <!-- Custom Yokohama Theme Stylesheet & Observability Design Tokens -->
   <link rel="stylesheet" href="tokens.css?v=1.0">
-  <link rel="stylesheet" href="styles.css?v=2.7">
-  
+  <link rel="stylesheet" href="styles.css?v=2.8">
+
+  <!-- Non-blocking Fonts & Icons (promoted to media="all" by asset-loader.js) -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" media="print" data-async-css>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha384-t1nt8BQoYMLFN5p42tRAtuAAFQaCQODekUVeKKZrEnEyp4H2R0RHFz0KWpmj7i8g" crossorigin="anonymous" media="print" data-async-css>
+  <noscript>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha384-t1nt8BQoYMLFN5p42tRAtuAAFQaCQODekUVeKKZrEnEyp4H2R0RHFz0KWpmj7i8g" crossorigin="anonymous">
+  </noscript>
+
+  <!-- SRI-Enforced On-Demand Asset Loader & Deferred Core Scripts -->
+  <script defer src="asset-loader.js?v=1.0"></script>
+  <script defer src="supabase-client.js?v=3.7"></script>
+  <script defer src="firebase-client.js?v=1.2"></script>
+
   <!-- Favicon with new Yokohama Logo -->
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="shortcut icon" href="favicon.ico">
-
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            yoko: {
-              red: '#E60012',
-              'red-dark': '#B3000E',
-              'red-light': '#FF2B3C',
-              black: '#0F1115',
-              'black-light': '#1A1D23',
-              gray: '#1E222A'
-            }
-          }
-        }
-      }
-    }
-  </script>
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
   
@@ -117,7 +91,7 @@
             <i class="fa-solid fa-industry text-2xl"></i>
           </div>
           <h2 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight uppercase">Plant Portal Sign In</h2>
-          <p class="text-xs text-slate-400 font-medium mt-1">Enter your authorized username &amp; password</p>
+          <p class="text-xs text-slate-600 font-medium mt-1">Enter your authorized username &amp; password</p>
         </div>
 
         <form id="adminLoginForm" class="space-y-4">
@@ -132,9 +106,9 @@
           <div>
             <label class="form-label-modern" for="adminPassword">Password</label>
             <div class="relative">
-              <input type="password" id="adminPassword" required value="" class="form-input-modern pl-9 pr-10 font-medium" placeholder="Enter password" autocomplete="current-password">
+              <input type="password" id="adminPassword" required value="" class="form-input-modern pl-9 pr-11 font-medium" placeholder="Enter password" autocomplete="current-password">
               <i class="fa-solid fa-key absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
-              <button type="button" onclick="togglePasswordVisibility()" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs" title="Toggle password visibility">
+              <button type="button" onclick="togglePasswordVisibility()" class="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center rounded-md text-slate-500 hover:text-slate-700 text-sm" title="Toggle password visibility" aria-label="Toggle password visibility">
                 <i id="togglePassIcon" class="fa-solid fa-eye"></i>
               </button>
             </div>
@@ -2814,7 +2788,7 @@
         </div>
         <div>
           <span class="font-bold text-slate-200">Plant IT Downtime Management Portal</span>
-          <span class="text-slate-500 text-[11px] ml-2 hidden sm:inline">&bull; Yokohama Tire Operations</span>
+          <span class="text-slate-400 text-[11px] ml-2 hidden sm:inline">&bull; Yokohama Tire Operations</span>
         </div>
       </div>
 
@@ -2832,9 +2806,9 @@
   </footer>
 
   <!-- Application Logic -->
-  <script src="app.js?v=7.2"></script>
+  <script defer src="app.js?v=7.3"></script>
   <!-- Enterprise Observability & Advanced Visualizations Engine -->
-  <script src="observability-dashboard.js?v=1.0"></script>
+  <script defer src="observability-dashboard.js?v=1.0"></script>
 
 </body>
 </html>

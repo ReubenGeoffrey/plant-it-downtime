@@ -81,13 +81,16 @@ assert.strictEqual(activeStatus.active, true);
 assert.strictEqual(activeStatus.projectId, 'plant-it-downtime-aistudio');
 console.log('▶ [Test 4] Mock Firebase & Firestore initialization... ✅ PASSED');
 
-// 5. Test HTML integration check
+// 5. Test HTML + on-demand loader integration check
 const indexHtml = fs.readFileSync('index.html', 'utf8');
+const assetLoaderJs = fs.readFileSync('asset-loader.js', 'utf8');
+const loaderSurface = indexHtml + '\n' + assetLoaderJs;
 assert(indexHtml.includes('firebase-client.js'), 'index.html must include firebase-client.js');
-assert(indexHtml.includes('firebase-app-compat.js'), 'index.html must load firebase-app SDK');
-assert(indexHtml.includes('firebase-firestore-compat.js'), 'index.html must load firestore SDK');
-assert(indexHtml.includes('firebase-auth-compat.js'), 'index.html must load firebase-auth SDK');
-console.log('▶ [Test 5] index.html includes Firebase SDKs & client adapter... ✅ PASSED');
+assert(indexHtml.includes('asset-loader.js'), 'index.html must include asset-loader.js');
+assert(loaderSurface.includes('firebase-app-compat.js'), 'Firebase app SDK must be configured');
+assert(loaderSurface.includes('firebase-firestore-compat.js'), 'Firestore SDK must be configured');
+assert(loaderSurface.includes('firebase-auth-compat.js'), 'Firebase auth SDK must be configured');
+console.log('▶ [Test 5] index.html + asset-loader.js include Firebase SDKs & client adapter... ✅ PASSED');
 
 // 6. Test app.js hooks check
 const appJs = fs.readFileSync('app.js', 'utf8');

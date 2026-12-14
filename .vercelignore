@@ -23,3 +23,14 @@ default_chart_assets.json
 *.pdf
 *.pptx
 *.xlsx
+*.zip
+bike_3d
+downtime_import_38.json
+incidents_dataset.json
+DEMO .jpeg
+yokohama_logo.png
+yokohama_logo_white.png
+supabase.min.js
+tailwind.config.js
+tailwind-input.css
+.github

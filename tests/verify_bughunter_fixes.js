@@ -69,6 +69,7 @@ function startLocalServer(port) {
   const vercelIgnore = fs.readFileSync(path.join(ROOT_DIR, '.vercelignore'), 'utf8');
   const vercelJson = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'vercel.json'), 'utf8'));
   const indexHtml = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
+  const assetLoaderJs = fs.readFileSync(path.join(ROOT_DIR, 'asset-loader.js'), 'utf8');
   const appJs = fs.readFileSync(path.join(ROOT_DIR, 'app.js'), 'utf8');
   const firebaseClientJs = fs.readFileSync(path.join(ROOT_DIR, 'firebase-client.js'), 'utf8');
   const apiAuthJs = fs.readFileSync(path.join(ROOT_DIR, 'api/auth.js'), 'utf8');
@@ -119,14 +120,19 @@ function startLocalServer(port) {
       appJs.includes('!/^[A-Za-z0-9_.:-]{1,64}$/.test(incId)'),
       'parseDowntimeExcelFile must sanitize imported Incident IDs'
     );
-    assert.ok(!indexHtml.includes('xlsx@0.18.5'), 'Vulnerable SheetJS 0.18.5 CDN script must be removed');
-    assert.ok(indexHtml.includes('xlsx-0.20.3/package/dist/xlsx.full.min.js'), 'SheetJS 0.20.3 must be loaded');
-    assert.ok(!indexHtml.includes('document.write('), 'Unpinned document.write CDN fallbacks must be removed');
+    assert.ok(!indexHtml.includes('xlsx@0.18.5') && !assetLoaderJs.includes('xlsx@0.18.5'), 'Vulnerable SheetJS 0.18.5 CDN script must be removed');
     assert.ok(
-      /firebase-app-compat\.js" integrity="sha384-/.test(indexHtml) &&
-      /firebase-auth-compat\.js" integrity="sha384-/.test(indexHtml) &&
-      /firebase-firestore-compat\.js" integrity="sha384-/.test(indexHtml),
-      'All Firebase scripts in index.html must enforce SHA-384 SRI'
+      indexHtml.includes('xlsx-0.20.3/package/dist/xlsx.full.min.js') ||
+      assetLoaderJs.includes('xlsx-0.20.3/package/dist/xlsx.full.min.js'),
+      'SheetJS 0.20.3 must be loaded'
+    );
+    assert.ok(!indexHtml.includes('document.write('), 'Unpinned document.write CDN fallbacks must be removed');
+    const sriSurface = indexHtml + '\n' + assetLoaderJs;
+    assert.ok(
+      /firebase-app-compat\.js[\s\S]{0,120}sha384-/.test(sriSurface) &&
+      /firebase-auth-compat\.js[\s\S]{0,120}sha384-/.test(sriSurface) &&
+      /firebase-firestore-compat\.js[\s\S]{0,120}sha384-/.test(sriSurface),
+      'All Firebase scripts must enforce SHA-384 SRI'
     );
     const cspValue = vercelJson.headers.find(h => h.source === '/(.*)').headers.find(x => x.key === 'Content-Security-Policy').value;
     assert.ok(cspValue.includes('https://cdn.sheetjs.com'), 'vercel.json CSP must allow https://cdn.sheetjs.com');

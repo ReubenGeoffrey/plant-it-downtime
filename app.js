@@ -1493,8 +1493,11 @@ window.handleMachineMasterExcelUpload = function(event) {
   if (!file) return;
 
   const reader = new FileReader();
-  reader.onload = function(e) {
+  reader.onload = async function(e) {
     try {
+      if (typeof window.ensureSheetJsLib === "function") {
+        await window.ensureSheetJsLib();
+      }
       const data = new Uint8Array(e.target.result);
       const workbook = XLSX.read(data, { type: 'array' });
       const firstSheetName = workbook.SheetNames[0];
@@ -7523,7 +7526,19 @@ if (typeof MutationObserver !== "undefined" && typeof document !== "undefined" &
 
 // --- Chart.js Visualizations (Precision Radial Gauge, Multi-Color Availability & Downtime Analytics) ---
 function renderCharts() {
-  if (typeof Chart === "undefined") return;
+  if (typeof Chart === "undefined") {
+    if (typeof window.ensureChartJsLib === "function" && !window.__chartJsLoading) {
+      window.__chartJsLoading = true;
+      window.ensureChartJsLib().then(() => {
+        window.__chartJsLoading = false;
+        if (typeof Chart !== "undefined") {
+          renderCharts();
+          if (typeof window.renderObservabilityDashboard === "function") window.renderObservabilityDashboard();
+        }
+      }).catch(() => { window.__chartJsLoading = false; });
+    }
+    return;
+  }
 
   const records = getFilteredDashboardRecords();
   const periodDays = getDashboardPeriodDays();
@@ -10059,8 +10074,11 @@ window.parseAnyExcelDate = parseAnyExcelDate;
 
 function parseDowntimeExcelFile(file) {
   const reader = new FileReader();
-  reader.onload = function(e) {
+  reader.onload = async function(e) {
     try {
+      if (typeof window.ensureSheetJsLib === "function") {
+        await window.ensureSheetJsLib();
+      }
       const data = new Uint8Array(e.target.result);
       const workbook = XLSX.read(data, { type: 'array', cellDates: false });
       
@@ -10793,6 +10811,9 @@ window.exportToExcel = async function(customOptions = null) {
   showToast(`Generating Excel Report with Uptime Matrix for ${periodLabel}...`, "info");
 
   try {
+    if (typeof window.ensureExcelExportLibs === "function") {
+      try { await window.ensureExcelExportLibs(); } catch (_) {}
+    }
     if (typeof ExcelJS !== "undefined") {
       const workbook = new ExcelJS.Workbook();
       workbook.creator = "Plant IT Management Portal";
@@ -12510,15 +12531,18 @@ Uptime Matrix (1440 Mins & %)`;
       return;
     }
 
-    exportToExcelSheetJSFallback(targetRecords, fileSuffix, customOptions);
+    await exportToExcelSheetJSFallback(targetRecords, fileSuffix, customOptions);
 
   } catch (err) {
     console.error("ExcelJS Export Error, falling back to SheetJS:", err);
-    exportToExcelSheetJSFallback(targetRecords, fileSuffix, customOptions);
+    await exportToExcelSheetJSFallback(targetRecords, fileSuffix, customOptions);
   }
 };
 
-function exportToExcelSheetJSFallback(records = null, fileSuffix = "Records", customOptions = null) {
+async function exportToExcelSheetJSFallback(records = null, fileSuffix = "Records", customOptions = null) {
+  if (typeof XLSX === "undefined" && typeof window.ensureSheetJsLib === "function") {
+    await window.ensureSheetJsLib();
+  }
   const recs = records || downtimeRecords;
   const workbook = XLSX.utils.book_new();
   const allMachinesList = (typeof YOKOHAMA_MACHINES !== "undefined" && YOKOHAMA_MACHINES.length > 0) ? YOKOHAMA_MACHINES : [];

@@ -1,0 +1,126 @@
+// ============================================================================
+// VERIFICATION SUITE: PERFORMANCE, A11Y, SEO, SRI LAZY LOADER & CI GATE
+// ============================================================================
+
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const ROOT = path.resolve(__dirname, '..');
+
+async function main() {
+  console.log('========================================================================');
+  console.log('VERIFYING PERFORMANCE, ACCESSIBILITY, SEO, LAZY LOADER & CI GATE');
+  console.log('========================================================================');
+
+  const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const stylesCss = fs.readFileSync(path.join(ROOT, 'styles.css'), 'utf8');
+  const assetLoaderJs = fs.readFileSync(path.join(ROOT, 'asset-loader.js'), 'utf8');
+  const vercelJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8'));
+  const serverJs = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
+
+  // 1. Precompiled Tailwind CSS present & runtime CDN removed
+  const twCssPath = path.join(ROOT, 'tailwind.generated.css');
+  assert.ok(fs.existsSync(twCssPath), 'tailwind.generated.css must exist');
+  const twSize = fs.statSync(twCssPath).size;
+  assert.ok(twSize > 10000, `tailwind.generated.css unexpectedly small (${twSize} bytes)`);
+  assert.ok(indexHtml.includes('tailwind.generated.css'), 'index.html must load tailwind.generated.css');
+  assert.ok(!indexHtml.includes('cdn.tailwindcss.com'), 'index.html must not load runtime cdn.tailwindcss.com');
+  const csp = vercelJson.headers.find(h => h.source === '/(.*)').headers.find(h => h.key === 'Content-Security-Policy').value;
+  assert.ok(!csp.includes('cdn.tailwindcss.com'), 'vercel.json CSP must not allow cdn.tailwindcss.com');
+  assert.ok(!serverJs.includes('cdn.tailwindcss.com'), 'server.js CSP must not allow cdn.tailwindcss.com');
+  console.log(`▶ [Test 1] Precompiled Tailwind CSS (${(twSize / 1024).toFixed(1)} KB) & CSP tightened... ✅ PASSED`);
+
+  // 2. Dead & eager scripts removed; every <script src> in index.html is deferred
+  assert.ok(!indexHtml.includes('supabase.min.js'), 'Dead supabase.min.js must not be loaded in index.html');
+  assert.ok(!indexHtml.includes('exceljs.min.js'), 'exceljs.min.js must be lazy-loaded, not eager in index.html');
+  assert.ok(!indexHtml.includes('FileSaver.min.js'), 'FileSaver.min.js must be lazy-loaded, not eager in index.html');
+  const scriptTags = indexHtml.match(/<script\b[^>]*>/gi) || [];
+  assert.ok(scriptTags.length >= 4, 'Expected deferred core script tags in index.html');
+  for (const tag of scriptTags) {
+    assert.ok(/\bdefer\b/i.test(tag), `Render-blocking script tag found in index.html: ${tag}`);
+  }
+  assert.ok(!/@import\s+url\(/i.test(stylesCss), 'styles.css must not use render-blocking @import url()');
+  console.log(`▶ [Test 2] Zero render-blocking scripts (${scriptTags.length} deferred) & no CSS @import... ✅ PASSED`);
+
+  // 3. SEO & Accessibility fixes
+  assert.ok(/<meta\s+name="description"\s+content="[^"]{40,}"/i.test(indexHtml), 'index.html must include descriptive meta description');
+  assert.ok(!indexHtml.includes('text-xs text-slate-400 font-medium mt-1">Enter your authorized'), 'Login subtitle must meet WCAG AA contrast');
+  assert.ok(!indexHtml.includes('text-slate-500 text-[11px] ml-2 hidden sm:inline">&bull; Yokohama Tire Operations'), 'Footer subtitle must meet WCAG AA contrast');
+  assert.ok(/onclick="togglePasswordVisibility\(\)"[^>]*w-9 h-9[^>]*aria-label="Toggle password visibility"/.test(indexHtml), 'Password toggle button must be >= 36x36px with aria-label');
+  console.log('▶ [Test 3] Lighthouse SEO & Accessibility fixes verified... ✅ PASSED');
+
+  // 4. Behavioral test of asset-loader.js in sandboxed VM (SRI enforcement + deduplication + zero Firebase load when unconfigured)
+  const appendedScripts = [];
+  const asyncLinks = [
+    { media: 'print', sheet: null, addEventListener: (ev, fn) => { if (ev === 'load') fn(); } }
+  ];
+  const mockDocument = {
+    head: {
+      appendChild(el) {
+        appendedScripts.push(el);
+        if (el._listeners && el._listeners.load) {
+          el._listeners.load.forEach(fn => fn());
+        }
+      }
+    },
+    querySelector: () => null,
+    querySelectorAll: (sel) => (sel === 'link[data-async-css]' ? asyncLinks : []),
+    createElement(tag) {
+      return {
+        tagName: tag.toUpperCase(),
+        dataset: {},
+        _listeners: {},
+        addEventListener(ev, fn) {
+          this._listeners[ev] = this._listeners[ev] || [];
+          this._listeners[ev].push(fn);
+        },
+        remove() {}
+      };
+    }
+  };
+  const sandbox = { window: {}, document: mockDocument, setTimeout, Promise, Map, Object, Error };
+  sandbox.window = sandbox;
+  vm.runInNewContext(assetLoaderJs, sandbox);
+
+  assert.strictEqual(asyncLinks[0].media, 'all', 'Async CSS links must be promoted to media="all"');
+  assert.strictEqual(appendedScripts.length, 0, 'Unconfigured Vercel boot must load 0 eager CDN scripts (including Firebase)');
+
+  // Verify every external asset defines SHA-384 SRI
+  for (const [key, spec] of Object.entries(sandbox.YOKOHAMA_ASSETS)) {
+    if (spec.src.startsWith('https://')) {
+      assert.ok(spec.integrity && spec.integrity.startsWith('sha384-'), `External asset ${key} must define SHA-384 SRI`);
+      assert.strictEqual(spec.crossOrigin, 'anonymous', `External asset ${key} must set crossOrigin="anonymous"`);
+    }
+  }
+
+  // Test on-demand deduplication for Chart.js & Excel export
+  await Promise.all([sandbox.ensureChartJsLib(), sandbox.ensureChartJsLib()]);
+  assert.strictEqual(appendedScripts.filter(s => s.src.includes('chart.umd.min.js')).length, 1, 'Concurrent ensureChartJsLib calls must deduplicate');
+  await sandbox.ensureExcelExportLibs();
+  assert.ok(appendedScripts.some(s => s.src === 'exceljs.min.js'), 'ensureExcelExportLibs must load exceljs.min.js');
+  assert.ok(appendedScripts.some(s => s.src === 'FileSaver.min.js'), 'ensureExcelExportLibs must load FileSaver.min.js');
+  await sandbox.ensureSheetJsLib();
+  assert.ok(appendedScripts.some(s => s.src.includes('xlsx-0.20.3')), 'ensureSheetJsLib must load SheetJS 0.20.3');
+  await sandbox.ensureThreeJsLib();
+  assert.ok(appendedScripts.some(s => s.src.includes('three@0.160.0')), 'ensureThreeJsLib must load Three.js 0.160.0');
+  console.log('▶ [Test 4] asset-loader.js VM behavior, SRI enforcement & deduplication... ✅ PASSED');
+
+  // 5. GitHub Actions CI workflow present
+  const ciPath = path.join(ROOT, '.github', 'workflows', 'ci.yml');
+  assert.ok(fs.existsSync(ciPath), '.github/workflows/ci.yml must exist');
+  const ciYaml = fs.readFileSync(ciPath, 'utf8');
+  assert.ok(ciYaml.includes('npm run test:all'), 'CI workflow must execute npm run test:all');
+  assert.ok(ciYaml.includes('npm run build:css'), 'CI workflow must verify Tailwind CSS build');
+  console.log('▶ [Test 5] GitHub Actions CI workflow verified... ✅ PASSED');
+
+  console.log('\n========================================================================');
+  console.log('SUMMARY: ALL 5 PERFORMANCE, A11Y, SEO & CI CHECKS PASSED (100%)');
+  console.log('========================================================================');
+}
+
+main().catch((err) => {
+  console.error('❌ Verification failed:', err);
+  process.exit(1);
+});

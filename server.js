@@ -14,7 +14,7 @@ const PORT = process.env.PORT || 8080;
 const PUBLIC_DIR = path.resolve(__dirname);
 const MAX_BODY_BYTES = 5 * 1024 * 1024; // 5 MB cap
 
-const CSP_HEADER = "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://cdn.sheetjs.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src 'self' data: blob:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests";
+const CSP_HEADER = "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.sheetjs.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src 'self' data: blob:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests";
 
 const SECURITY_HEADERS = {
   'Content-Security-Policy': CSP_HEADER,
@@ -39,7 +39,10 @@ const BLOCKED_BASENAMES = new Set([
   'machines_data.json',
   'default_chart_assets.json',
   'playwright.config.mjs',
-  'update_app_js.py'
+  'update_app_js.py',
+  'tailwind.config.js',
+  'tailwind-input.css',
+  'supabase.min.js'
 ]);
 
 const MIME_TYPES = {

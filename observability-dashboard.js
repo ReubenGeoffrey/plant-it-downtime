@@ -1272,9 +1272,15 @@
   }
   window.setVisualizerMode = setVisualizerMode;
 
-  function init3DStudio() {
+  async function init3DStudio() {
     const canvas = document.getElementById("canvas3dDashboard");
     if (!canvas) return;
+
+    if (typeof THREE === "undefined" && typeof window.ensureThreeJsLib === "function") {
+      try {
+        await window.ensureThreeJsLib();
+      } catch (_) {}
+    }
 
     if (typeof THREE !== "undefined") {
       initThreeJS(canvas);

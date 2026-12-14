@@ -6,6 +6,7 @@
     "start": "node server.js",
     "start:python": "python -m http.server 8080",
     "bundle": "python update_app_js.py",
+    "build:css": "tailwindcss -i tailwind-input.css -o tailwind.generated.css --minify",
     "test": "node tests/run_tests.js",
     "test:acceptance": "node tests/run_acceptance_tests.js",
     "test:verify": "node tests/verify_18_regressions.js",
@@ -15,8 +16,9 @@
     "test:firebase": "node tests/verify_firebase_integration.js",
     "test:plan": "node tests/verify_test_plan_e2e.js",
     "test:bughunter": "node tests/verify_bughunter_fixes.js",
+    "test:perf": "node tests/verify_performance_a11y.js",
     "test:e2e": "npx playwright test",
-    "test:all": "node tests/run_tests.js && node tests/run_acceptance_tests.js && node tests/verify_18_regressions.js && node tests/verify_phase1_phase2_fixes.js && node tests/verify_user_5_requests.js && node tests/verify_enterprise_dashboard.js && node tests/verify_firebase_integration.js && node tests/verify_empty_log_and_master_sync.js && node tests/verify_26_defects.js && node tests/verify_security_hardening.js && node tests/verify_supabase_cookie_auth.js && node tests/verify_downtime_entry_fixes.js && node tests/verify_qa_functional_fixes.js && node tests/verify_test_plan_e2e.js && node tests/verify_bughunter_fixes.js",
+    "test:all": "node tests/run_tests.js && node tests/run_acceptance_tests.js && node tests/verify_18_regressions.js && node tests/verify_phase1_phase2_fixes.js && node tests/verify_user_5_requests.js && node tests/verify_enterprise_dashboard.js && node tests/verify_firebase_integration.js && node tests/verify_empty_log_and_master_sync.js && node tests/verify_26_defects.js && node tests/verify_security_hardening.js && node tests/verify_supabase_cookie_auth.js && node tests/verify_downtime_entry_fixes.js && node tests/verify_qa_functional_fixes.js && node tests/verify_test_plan_e2e.js && node tests/verify_bughunter_fixes.js && node tests/verify_performance_a11y.js",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build"
@@ -28,7 +30,8 @@
   "devDependencies": {
     "@tauri-apps/api": "^2",
     "@tauri-apps/cli": "^2",
-    "exceljs": "^4.4.0"
+    "exceljs": "^4.4.0",
+    "tailwindcss": "^3.4.17"
   },
   "overrides": {
     "archiver": "^7.0.1",
