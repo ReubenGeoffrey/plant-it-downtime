@@ -130,7 +130,7 @@ async function main() {
   assert.ok(fs.existsSync(ciPath), '.github/workflows/ci.yml must exist');
   const ciYaml = fs.readFileSync(ciPath, 'utf8');
   assert.ok(ciYaml.includes('npm run test:all'), 'CI workflow must execute npm run test:all');
-  assert.ok(ciYaml.includes('npm run build'), 'CI workflow must verify CSS & JS build');
+  assert.ok(ciYaml.includes('npm run build:assets'), 'CI workflow must verify CSS & JS build');
   assert.ok(ciYaml.includes('playwright'), 'CI workflow must include Playwright E2E job');
   console.log('▶ [Test 5] GitHub Actions CI workflow (build + Node + Playwright E2E) verified... ✅ PASSED');
 

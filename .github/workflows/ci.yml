@@ -23,7 +23,7 @@ jobs:
         run: npm ci
 
       - name: Build CSS & minified JS bundles
-        run: npm run build
+        run: npm run build:assets
 
       - name: Run full Node regression & security test suite
         run: npm run test:all
@@ -45,7 +45,7 @@ jobs:
         run: npm ci
 
       - name: Build assets
-        run: npm run build
+        run: npm run build:assets
 
       - name: Install Playwright Chromium
         run: npx --yes playwright install --with-deps chromium

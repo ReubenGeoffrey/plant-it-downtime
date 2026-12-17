@@ -8,7 +8,7 @@
     "bundle": "python update_app_js.py",
     "build:css": "tailwindcss -i tailwind-input.css -o tailwind.generated.css --minify",
     "build:js": "node scripts/build-js.js",
-    "build": "npm run build:css && npm run build:js",
+    "build:assets": "npm run build:css && npm run build:js",
     "test": "node tests/run_tests.js",
     "test:acceptance": "node tests/run_acceptance_tests.js",
     "test:verify": "node tests/verify_18_regressions.js",
