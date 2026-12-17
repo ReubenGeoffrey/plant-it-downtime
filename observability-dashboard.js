@@ -1534,7 +1534,8 @@
 
         html += `
           <button type="button" 
-            onclick="filterByHeatmapCell(${jsA(area)}, ${day})"
+            data-on-click="filterByHeatmapCell"
+            data-args="${esc(JSON.stringify([area, day]))}"
             title="${esc(area)} • Day ${day}: ${dayAvail.toFixed(1)}% (${dayDtMins}m loss)"
             class="heatmap-cell ${cellColor}">
             ${dayDtMins > 0 ? (dayDtMins > 60 ? (dayDtMins/60).toFixed(0)+'h' : dayDtMins) : ''}
@@ -1782,7 +1783,7 @@
 
     tbody.innerHTML = data.top10Machines.map(m => {
       return `
-        <tr class="hover:bg-slate-50/80 transition-colors border-b border-slate-100 text-xs cursor-pointer" onclick="drillDownTo('machine', ${jsA(m.code)})">
+        <tr class="hover:bg-slate-50/80 transition-colors border-b border-slate-100 text-xs cursor-pointer" data-on-click="drillDownTo" data-args="${esc(JSON.stringify(['machine', m.code]))}">
           <td class="px-3 py-2.5 font-bold font-mono text-slate-900 whitespace-nowrap">
             <span class="inline-flex items-center justify-center w-5 h-5 rounded-full ${m.rank <= 3 ? 'bg-red-100 text-red-700 font-black' : 'bg-slate-100 text-slate-600'} text-[10px]">
               ${m.rank}
@@ -1828,7 +1829,7 @@
     container.innerHTML = chips.map((c, i) => `
       <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-mono border border-slate-200">
         <span>${esc(c.label)}</span>
-        <button type="button" onclick="window._removeFilterChip(${i})" class="text-slate-400 hover:text-red-600 font-bold ml-0.5">×</button>
+        <button type="button" data-on-click="_removeFilterChip" data-arg="${i}" data-arg-type="num" class="text-slate-400 hover:text-red-600 font-bold ml-0.5">×</button>
       </span>
     `).join("");
 
@@ -1836,6 +1837,12 @@
       if (chips[idx]) chips[idx].remove();
     };
   }
+
+  window.toggleAllOffendersModal = function() {
+    const tbl = document.getElementById("topOffendersTableBody");
+    const card = tbl ? tbl.closest(".card-modern") : null;
+    if (card) card.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
 
   // Quick Date Range Presets (Local-date safe — avoids UTC midnight shift)
   function formatLocalIsoDate(dt) {
@@ -1984,7 +1991,7 @@
       }
 
       resultsContainer.innerHTML = filtered.map((c, idx) => `
-        <div onclick="executeCommand(${idx})" class="px-4 py-2.5 flex items-center justify-between hover:bg-slate-100 cursor-pointer rounded-lg transition-colors group">
+        <div data-on-click="executeCommand" data-arg="${idx}" data-arg-type="num" class="px-4 py-2.5 flex items-center justify-between hover:bg-slate-100 cursor-pointer rounded-lg transition-colors group">
           <div class="flex items-center gap-3">
             <i class="fa-solid ${esc(c.icon)} text-slate-400 group-hover:text-red-600 text-sm"></i>
             <div>

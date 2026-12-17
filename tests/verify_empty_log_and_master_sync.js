@@ -15,7 +15,7 @@ const supabaseClientJs = fs.readFileSync('supabase-client.js', 'utf8');
 console.log('▶ [Test 1] Clean confirm modal and Enter key listener in index.html...');
 assert.ok(indexHtml.includes('id="confirmResetModal"'), 'index.html must have confirmResetModal');
 assert.ok(indexHtml.includes('CONFIRM RESET'), 'index.html must instruct typing CONFIRM RESET');
-assert.ok(indexHtml.includes("event.key==='Enter'"), 'index.html must support Enter key submission');
+assert.ok(indexHtml.includes('data-on-keydown-enter="$confirmDestructiveEnter"') || indexHtml.includes("event.key==='Enter'"), 'index.html must support Enter key submission');
 assert.ok(!indexHtml.includes('Auto-Fill'), 'index.html must not contain autofill button clutter');
 console.log('  ✔ Clean modal and Enter key listener present without autofill button');
 console.log('✅ TEST 1 PASSED\n');

@@ -85,8 +85,8 @@ console.log('▶ [Test 4] Mock Firebase & Firestore initialization... ✅ PASSED
 const indexHtml = fs.readFileSync('index.html', 'utf8');
 const assetLoaderJs = fs.readFileSync('asset-loader.js', 'utf8');
 const loaderSurface = indexHtml + '\n' + assetLoaderJs;
-assert(indexHtml.includes('firebase-client.js'), 'index.html must include firebase-client.js');
-assert(indexHtml.includes('asset-loader.js'), 'index.html must include asset-loader.js');
+assert(indexHtml.includes('firebase-client.min.js') || indexHtml.includes('firebase-client.js'), 'index.html must include firebase-client');
+assert(indexHtml.includes('asset-loader.min.js') || indexHtml.includes('asset-loader.js'), 'index.html must include asset-loader');
 assert(loaderSurface.includes('firebase-app-compat.js'), 'Firebase app SDK must be configured');
 assert(loaderSurface.includes('firebase-firestore-compat.js'), 'Firestore SDK must be configured');
 assert(loaderSurface.includes('firebase-auth-compat.js'), 'Firebase auth SDK must be configured');

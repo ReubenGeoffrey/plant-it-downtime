@@ -48,7 +48,7 @@ async function main() {
   assert.ok(/<meta\s+name="description"\s+content="[^"]{40,}"/i.test(indexHtml), 'index.html must include descriptive meta description');
   assert.ok(!indexHtml.includes('Enter your authorized username'), 'Verbose login subtitle must be removed');
   assert.ok(!indexHtml.includes('text-slate-500 text-[11px] ml-2 hidden sm:inline">&bull; Yokohama Tire Operations'), 'Footer subtitle must meet WCAG AA contrast');
-  assert.ok(/onclick="togglePasswordVisibility\(\)"[^>]*w-9 h-9[^>]*aria-label="Toggle password visibility"/.test(indexHtml), 'Password toggle button must be >= 36x36px with aria-label');
+  assert.ok(/data-on-click="togglePasswordVisibility"[^>]*w-9 h-9[^>]*aria-label="Toggle password visibility"|w-9 h-9[^>]*data-on-click="togglePasswordVisibility"/.test(indexHtml), 'Password toggle button must be >= 36x36px with aria-label and strict-CSP data-on-click');
   const twInputCss = fs.readFileSync(path.join(ROOT, 'tailwind-input.css'), 'utf8');
   assert.ok(twInputCss.includes('@layer components') && twInputCss.includes('.form-input-modern') && twInputCss.includes('.btn-yoko-red'), 'tailwind-input.css must declare component base styles in @layer components');
   assert.ok(indexHtml.includes('id="adminUsername"') && indexHtml.includes('form-input-modern pl-10 pr-4'), 'Login username input must reserve 40px left icon padding');
@@ -125,16 +125,18 @@ async function main() {
   assert.ok(appendedScripts.some(s => s.src.includes('three@0.160.0')), 'ensureThreeJsLib must load Three.js 0.160.0');
   console.log('▶ [Test 4] asset-loader.js VM behavior, SRI enforcement & deduplication... ✅ PASSED');
 
-  // 5. GitHub Actions CI workflow present
+  // 5. GitHub Actions CI workflow present (with build + Node tests + Playwright E2E)
   const ciPath = path.join(ROOT, '.github', 'workflows', 'ci.yml');
   assert.ok(fs.existsSync(ciPath), '.github/workflows/ci.yml must exist');
   const ciYaml = fs.readFileSync(ciPath, 'utf8');
   assert.ok(ciYaml.includes('npm run test:all'), 'CI workflow must execute npm run test:all');
-  assert.ok(ciYaml.includes('npm run build:css'), 'CI workflow must verify Tailwind CSS build');
-  console.log('▶ [Test 5] GitHub Actions CI workflow verified... ✅ PASSED');
+  assert.ok(ciYaml.includes('npm run build'), 'CI workflow must verify CSS & JS build');
+  assert.ok(ciYaml.includes('playwright'), 'CI workflow must include Playwright E2E job');
+  console.log('▶ [Test 5] GitHub Actions CI workflow (build + Node + Playwright E2E) verified... ✅ PASSED');
 
   // 6. Collapsible & responsive sidebar navigation checks
   const appJs = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+  const obsJs = fs.readFileSync(path.join(ROOT, 'observability-dashboard.js'), 'utf8');
   assert.ok(indexHtml.includes('id="appSidebar"'), 'index.html must define #appSidebar');
   assert.ok(indexHtml.includes('id="btnToggleSidebarCollapse"'), 'Desktop collapse toggle missing');
   assert.ok(indexHtml.includes('id="btnMobileSidebarToggle"'), 'Mobile drawer toggle missing');
@@ -152,8 +154,99 @@ async function main() {
   assert.ok(tokensCss.includes('.cmd-palette-backdrop.hidden'), 'Command palette backdrop must stay hidden until triggered');
   console.log('▶ [Test 6] Responsive collapsible sidebar, RBAC & theme styling verified... ✅ PASSED');
 
+  // 7. Strict CSP (zero 'unsafe-inline' in script-src), zero inline HTML handlers, action wiring & event-bridge VM test
+  const scriptSrcDirective = (csp.match(/script-src[^;]*/) || [''])[0];
+  assert.ok(!scriptSrcDirective.includes('unsafe-inline'), 'vercel.json script-src must NOT contain unsafe-inline');
+  const serverScriptSrc = (serverJs.match(/script-src[^;"]*/) || [''])[0];
+  assert.ok(!serverScriptSrc.includes('unsafe-inline'), 'server.js script-src must NOT contain unsafe-inline');
+
+  const inlineAttrRegex = /\bon(click|change|input|submit|keydown|keyup|focus|blur|load|error)\s*=\s*"/gi;
+  assert.strictEqual((indexHtml.match(inlineAttrRegex) || []).length, 0, 'index.html must contain 0 inline on*= attributes');
+  assert.strictEqual((appJs.match(inlineAttrRegex) || []).length, 0, 'app.js templates must contain 0 inline on*= attributes');
+  assert.strictEqual((obsJs.match(inlineAttrRegex) || []).length, 0, 'observability-dashboard.js templates must contain 0 inline on*= attributes');
+
+  // Verify every data-on-* action in index.html maps to an actual handler in app.js / obs.js / built-ins
+  const builtins = new Set(['$triggerClick', '$markManualOverride', '$confirmDestructiveEnter']);
+  const combinedSource = appJs + '\n' + obsJs;
+  const actionMatches = [...indexHtml.matchAll(/data-on-(?:click|change|input|submit|keydown-enter)="([^"]+)"/g)];
+  assert.ok(actionMatches.length >= 150, `Expected >= 150 declarative data-on-* bindings, got ${actionMatches.length}`);
+  const missingActions = [];
+  for (const m of actionMatches) {
+    for (const action of m[1].split(';').map(s => s.trim()).filter(Boolean)) {
+      if (builtins.has(action)) continue;
+      const fnRegex = new RegExp(`(?:function\\s+${action}\\b|window\\.${action}\\s*=)`);
+      if (!fnRegex.test(combinedSource)) {
+        missingActions.push(action);
+      }
+    }
+  }
+  assert.deepStrictEqual([...new Set(missingActions)], [], `Missing handler definitions for data-on-* actions: ${missingActions.join(', ')}`);
+
+  // Behavioral VM test of event-bridge.js
+  const eventBridgeJs = fs.readFileSync(path.join(ROOT, 'event-bridge.js'), 'utf8');
+  const listeners = {};
+  const bridgeDoc = {
+    addEventListener(type, fn) { listeners[type] = fn; },
+    getElementById(id) { return id === 'btnExecuteDestructiveAction' ? { disabled: false } : { clicked: false, click() { this.clicked = true; } }; }
+  };
+  let callLog = [];
+  const bridgeSandbox = {
+    window: {},
+    document: bridgeDoc,
+    JSON, Number, String, Array,
+    switchTab(tab) { callLog.push(['switchTab', tab]); },
+    closeDetailsModal() { callLog.push(['closeDetailsModal']); },
+    loadRecordForEdit(id) { callLog.push(['loadRecordForEdit', id]); },
+    calculateTotalDowntime() { callLog.push(['calculateTotalDowntime']); }
+  };
+  bridgeSandbox.window = bridgeSandbox;
+  vm.runInNewContext(eventBridgeJs, bridgeSandbox);
+  assert.strictEqual(bridgeSandbox.__yokohamaEventBridgeReady, true, 'event-bridge.js must initialize cleanly');
+
+  const makeEl = (attrs, tagName = 'BUTTON', parent = null) => ({
+    tagName,
+    nodeType: 1,
+    dataset: {},
+    parentElement: parent,
+    hasAttribute: (k) => Object.prototype.hasOwnProperty.call(attrs, k),
+    getAttribute: (k) => (Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null),
+    closest(sel) {
+      const attr = sel.slice(1, -1);
+      let cur = this;
+      while (cur) { if (cur.hasAttribute(attr)) return cur; cur = cur.parentElement; }
+      return null;
+    }
+  });
+
+  const rowEl = makeEl({ 'data-on-click': 'switchTab', 'data-arg': 'logs' }, 'TR');
+  const tdStop = makeEl({ 'data-stop-propagation': 'true' }, 'TD', rowEl);
+  const btnCompound = makeEl({ 'data-on-click': 'closeDetailsModal;loadRecordForEdit', 'data-arg': 'YOKO-1' }, 'BUTTON', tdStop);
+  let stopped = false;
+  listeners.click({ target: btnCompound, stopPropagation() { stopped = true; } });
+  assert.deepStrictEqual(callLog, [['closeDetailsModal'], ['loadRecordForEdit', 'YOKO-1']], 'Compound click action must execute cleanly without firing parent row');
+
+  const inputEl = makeEl({ 'data-on-input': '$markManualOverride;calculateTotalDowntime' }, 'INPUT');
+  listeners.input({ target: inputEl });
+  assert.strictEqual(inputEl.dataset.manualOverride, 'true', '$markManualOverride must set dataset.manualOverride');
+  assert.ok(callLog.some(c => c[0] === 'calculateTotalDowntime'), 'calculateTotalDowntime must run after $markManualOverride');
+  console.log(`▶ [Test 7] Strict CSP (no unsafe-inline), 0 inline handlers, ${actionMatches.length} verified actions & VM event-bridge... ✅ PASSED`);
+
+  // 8. Minified JS bundles exist & pre-auth Chart.js guard present
+  for (const minFile of ['asset-loader.min.js', 'event-bridge.min.js', 'supabase-client.min.js', 'firebase-client.min.js', 'app.min.js', 'observability-dashboard.min.js']) {
+    const p = path.join(ROOT, 'dist', minFile);
+    assert.ok(fs.existsSync(p) && fs.statSync(p).size > 200, `Minified bundle missing or empty: dist/${minFile}`);
+  }
+  assert.ok(appJs.includes('if (!window.__yokohamaAuthenticated) return;'), 'renderCharts must skip Chart.js load before authentication');
+  console.log('▶ [Test 8] All 6 esbuild minified bundles & pre-auth Chart.js guard verified... ✅ PASSED');
+
+  // 9. Optimistic concurrency guard in PUT /api/incidents (HTTP 409 STALE_RECORD)
+  const apiIncidentsJs = fs.readFileSync(path.join(ROOT, 'api/incidents.js'), 'utf8');
+  assert.ok(apiIncidentsJs.includes("code: 'STALE_RECORD'") && apiIncidentsJs.includes('expectedUpdatedAt'), 'PUT /api/incidents must enforce optimistic concurrency check returning 409 STALE_RECORD');
+  assert.ok(appJs.includes('expectedUpdatedAt: prevUpdatedAt') && appJs.includes('if (detail.conflict)'), 'app.js must forward expectedUpdatedAt and refresh cleanly on 409 conflict');
+  console.log('▶ [Test 9] Optimistic concurrency conflict detection (HTTP 409 STALE_RECORD) verified... ✅ PASSED');
+
   console.log('\n========================================================================');
-  console.log('SUMMARY: ALL 6 PERFORMANCE, A11Y, SEO, SIDEBAR & CI CHECKS PASSED (100%)');
+  console.log('SUMMARY: ALL 9 PERFORMANCE, A11Y, STRICT CSP, CONCURRENCY & CI CHECKS PASSED (100%)');
   console.log('========================================================================');
 }
 

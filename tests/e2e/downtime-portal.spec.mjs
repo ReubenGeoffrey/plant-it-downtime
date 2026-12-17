@@ -23,16 +23,51 @@ test.describe('Suite 1 & 9: Security Headers, Cold Boot & Auth Gatekeeper', () =
     expect(res.status()).toBe(200);
     const headers = res.headers();
     expect(headers['content-security-policy']).toContain("default-src 'self'");
+    const scriptSrc = (headers['content-security-policy'].match(/script-src[^;]*/) || [''])[0];
+    expect(scriptSrc).not.toContain('unsafe-inline');
     expect(headers['strict-transport-security']).toContain('max-age=63072000');
     expect(headers['x-frame-options']).toBe('DENY');
     expect(headers['x-content-type-options']).toBe('nosniff');
     expect(headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
     expect(headers['permissions-policy']).toContain('camera=()');
 
+    const loadedUrls = [];
+    page.on('request', (req) => loadedUrls.push(req.url()));
+
     await page.goto(`${BASE_URL}/`);
     await expect(page.locator('#adminGatekeeperSection')).toBeVisible();
     await expect(page.locator('#downtimeAppContainer')).toHaveCount(0);
     expect(await page.evaluate(() => document.cookie)).toBe('');
+    expect(loadedUrls.some(u => u.includes('chart.umd.min.js'))).toBe(false);
+
+    // Verify strict-CSP declarative event delegation works (toggle password visibility without unsafe-inline)
+    const passInput = page.locator('#adminPassword');
+    const eyeBtn = page.locator('button[data-on-click="togglePasswordVisibility"]');
+    await expect(passInput).toHaveAttribute('type', 'password');
+    await eyeBtn.click();
+    await expect(passInput).toHaveAttribute('type', 'text');
+    await eyeBtn.click();
+    await expect(passInput).toHaveAttribute('type', 'password');
+
+    // Verify login input icon padding & vertical alignment
+    const iconMetrics = await page.evaluate(() => {
+      const u = document.getElementById('adminUsername');
+      const uRect = u.getBoundingClientRect();
+      const iconRect = u.parentElement.querySelector('i').getBoundingClientRect();
+      return {
+        paddingLeft: parseFloat(getComputedStyle(u).paddingLeft),
+        vertOffset: Math.abs((uRect.top + uRect.height / 2) - (iconRect.top + iconRect.height / 2))
+      };
+    });
+    expect(iconMetrics.paddingLeft).toBeGreaterThanOrEqual(38);
+    expect(iconMetrics.vertOffset).toBeLessThanOrEqual(2);
+
+    // Verify sensitive static files are blocked (404)
+    for (const blocked of ['/server.js', '/vercel.json', '/supabase.min.js', '/scripts/build-js.js', '/.env.local']) {
+      const bRes = await request.get(`${BASE_URL}${blocked}`);
+      expect(bRes.status()).toBe(404);
+    }
+
     expect(consoleErrors).toEqual([]);
   });
 

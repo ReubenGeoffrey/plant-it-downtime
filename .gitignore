@@ -14,3 +14,4 @@ test_*.xlsx
 *.exe
 .env*
 !.env.example
+Yokohama_Plant_Operations_Dashboard_Sample.xlsx

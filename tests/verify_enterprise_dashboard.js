@@ -55,7 +55,7 @@ const indexHtml = fs.readFileSync('index.html', 'utf8');
 const assetLoaderJs = fs.readFileSync('asset-loader.js', 'utf8');
 assert(indexHtml.includes('tokens.css?v=1.0'), 'tokens.css link missing');
 assert(indexHtml.includes('three.min.js') || assetLoaderJs.includes('three.min.js'), 'Three.js CDN missing');
-assert(indexHtml.includes('observability-dashboard.js?v=1.0'), 'observability-dashboard.js script missing');
+assert(indexHtml.includes('observability-dashboard.min.js') || indexHtml.includes('observability-dashboard.js?v=1.0'), 'observability-dashboard script missing');
 assert(indexHtml.includes('id="sectionAdvancedBars"'), 'Advanced bars container missing');
 assert(indexHtml.includes('id="chartStackedCategoryCanvas"'), 'Stacked canvas missing');
 assert(indexHtml.includes('id="chartGroupedComparisonCanvas"'), 'Grouped canvas missing');

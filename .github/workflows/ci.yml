@@ -22,8 +22,45 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build Tailwind CSS
-        run: npm run build:css
+      - name: Build CSS & minified JS bundles
+        run: npm run build
 
-      - name: Run full test suite
+      - name: Run full Node regression & security test suite
         run: npm run test:all
+
+  e2e:
+    runs-on: ubuntu-latest
+    needs: verify
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build assets
+        run: npm run build
+
+      - name: Install Playwright Chromium
+        run: npx --yes playwright install --with-deps chromium
+
+      - name: Run Playwright browser E2E checks against local server
+        env:
+          BASE_URL: http://127.0.0.1:8080
+        run: |
+          node server.js &
+          SERVER_PID=$!
+          for i in $(seq 1 20); do
+            if curl -sf http://127.0.0.1:8080/ >/dev/null; then break; fi
+            sleep 0.5
+          done
+          npx --yes @playwright/test test
+          EXIT_CODE=$?
+          kill $SERVER_PID 2>/dev/null || true
+          exit $EXIT_CODE

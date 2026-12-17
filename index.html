@@ -29,10 +29,11 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha384-t1nt8BQoYMLFN5p42tRAtuAAFQaCQODekUVeKKZrEnEyp4H2R0RHFz0KWpmj7i8g" crossorigin="anonymous">
   </noscript>
 
-  <!-- SRI-Enforced On-Demand Asset Loader & Deferred Core Scripts -->
-  <script defer src="asset-loader.js?v=1.0"></script>
-  <script defer src="supabase-client.js?v=3.7"></script>
-  <script defer src="firebase-client.js?v=1.2"></script>
+  <!-- SRI-Enforced On-Demand Asset Loader, Strict-CSP Event Bridge & Deferred Core Scripts -->
+  <script defer src="dist/asset-loader.min.js?v=1.0"></script>
+  <script defer src="dist/event-bridge.min.js?v=1.0"></script>
+  <script defer src="dist/supabase-client.min.js?v=3.8"></script>
+  <script defer src="dist/firebase-client.min.js?v=1.2"></script>
 
   <!-- Favicon with new Yokohama Logo -->
   <link rel="icon" type="image/png" href="favicon.png">
@@ -47,7 +48,7 @@
         
         <!-- Mobile Sidebar Trigger + Brand Title & Icon -->
         <div class="flex items-center gap-2.5 min-w-0">
-          <button type="button" id="btnMobileSidebarToggle" onclick="toggleMobileSidebar()" class="hidden w-10 h-10 shrink-0 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 items-center justify-center transition-colors cursor-pointer" title="Open navigation menu" aria-label="Open navigation menu" aria-controls="appSidebar" aria-expanded="false">
+          <button type="button" id="btnMobileSidebarToggle" data-on-click="toggleMobileSidebar" class="hidden w-10 h-10 shrink-0 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 items-center justify-center transition-colors cursor-pointer" title="Open navigation menu" aria-label="Open navigation menu" aria-controls="appSidebar" aria-expanded="false">
             <i class="fa-solid fa-bars text-base"></i>
           </button>
           <div class="h-9 w-9 sm:h-10 sm:w-10 shrink-0 rounded-lg bg-red-600/20 border border-red-500/30 flex items-center justify-center text-[#E60012] shadow-xs">
@@ -69,7 +70,7 @@
           </div>
 
           <!-- Live Cloud Sync Button (Supabase Cloud Sync - Hidden on Login Page, Unlocked Post-Auth) -->
-          <button type="button" id="btnCloudSync" onclick="triggerManualCloudSync()" class="hidden px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-900 hover:bg-slate-800 text-emerald-400 border border-emerald-500/30 transition-all items-center gap-1.5 shadow-xs active:scale-95 cursor-pointer whitespace-nowrap" title="Sync downtime records &amp; accounts with Supabase Cloud Database">
+          <button type="button" id="btnCloudSync" data-on-click="triggerManualCloudSync" class="hidden px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-900 hover:bg-slate-800 text-emerald-400 border border-emerald-500/30 transition-all items-center gap-1.5 shadow-xs active:scale-95 cursor-pointer whitespace-nowrap" title="Sync downtime records &amp; accounts with Supabase Cloud Database">
             <i id="cloudSyncIcon" class="fa-solid fa-cloud-arrow-up text-emerald-400 text-xs"></i>
             <span id="cloudSyncText" class="font-mono text-[11px] hidden sm:inline">Cloud Sync</span>
             <span id="cloudSyncPulse" class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
@@ -114,7 +115,7 @@
                 <i class="fa-solid fa-key text-sm"></i>
               </span>
               <input type="password" id="adminPassword" required value="" class="form-input-modern pl-10 pr-11 font-medium" placeholder="Password" autocomplete="current-password">
-              <button type="button" onclick="togglePasswordVisibility()" class="absolute right-1 inset-y-0 my-auto w-9 h-9 flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer text-sm" title="Toggle password visibility" aria-label="Toggle password visibility">
+              <button type="button" data-on-click="togglePasswordVisibility" class="absolute right-1 inset-y-0 my-auto w-9 h-9 flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer text-sm" title="Toggle password visibility" aria-label="Toggle password visibility">
                 <i id="togglePassIcon" class="fa-solid fa-eye"></i>
               </button>
             </div>
@@ -139,7 +140,7 @@
   <div id="downtimeAppContainer" class="flex-1 flex flex-col lg:flex-row min-w-0 relative">
 
     <!-- Mobile Sidebar Drawer Backdrop -->
-    <div id="sidebarBackdrop" onclick="closeMobileSidebar()" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-40 hidden lg:hidden no-print" aria-hidden="true"></div>
+    <div id="sidebarBackdrop" data-on-click="closeMobileSidebar" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-40 hidden lg:hidden no-print" aria-hidden="true"></div>
 
     <!-- Primary Left Sidebar Navigation (Desktop Sticky Collapsible Rail + Mobile Slide-Over Drawer) -->
     <aside id="appSidebar" aria-label="Primary Navigation" class="app-sidebar no-print flex flex-col shrink-0">
@@ -150,11 +151,11 @@
           <span class="text-[11px] font-extrabold uppercase tracking-[0.12em] text-slate-600 truncate">Navigation</span>
         </div>
         <!-- Desktop Collapse / Expand Rail Button -->
-        <button type="button" id="btnToggleSidebarCollapse" onclick="toggleSidebarCollapse()" class="hidden lg:inline-flex w-9 h-9 shrink-0 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-900 items-center justify-center transition-colors cursor-pointer" title="Collapse sidebar" aria-label="Collapse sidebar" aria-expanded="true">
+        <button type="button" id="btnToggleSidebarCollapse" data-on-click="toggleSidebarCollapse" class="hidden lg:inline-flex w-9 h-9 shrink-0 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-900 items-center justify-center transition-colors cursor-pointer" title="Collapse sidebar" aria-label="Collapse sidebar" aria-expanded="true">
           <i id="sidebarCollapseIcon" class="fa-solid fa-angles-left text-xs transition-transform duration-200"></i>
         </button>
         <!-- Mobile Drawer Close Button -->
-        <button type="button" id="btnCloseMobileSidebar" onclick="closeMobileSidebar()" class="inline-flex lg:hidden w-9 h-9 shrink-0 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-900 items-center justify-center transition-colors cursor-pointer" title="Close navigation menu" aria-label="Close navigation menu">
+        <button type="button" id="btnCloseMobileSidebar" data-on-click="closeMobileSidebar" class="inline-flex lg:hidden w-9 h-9 shrink-0 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-900 items-center justify-center transition-colors cursor-pointer" title="Close navigation menu" aria-label="Close navigation menu">
           <i class="fa-solid fa-xmark text-sm"></i>
         </button>
       </div>
@@ -165,7 +166,7 @@
         <div id="sidebarOpsGroup" class="space-y-1">
           <p class="sidebar-group-label sidebar-text px-2.5 pb-1.5 text-[10px] font-extrabold uppercase tracking-[0.14em] text-slate-500">Operations</p>
 
-          <button id="tabBtnEntry" type="button" onclick="switchTab('entry')" data-tooltip="Downtime Entry" title="Downtime Entry" class="sidebar-nav-btn active-tab-red">
+          <button id="tabBtnEntry" type="button" data-on-click="switchTab" data-arg="entry" data-tooltip="Downtime Entry" title="Downtime Entry" class="sidebar-nav-btn active-tab-red">
             <span class="sidebar-active-bar" aria-hidden="true"></span>
             <span class="sidebar-nav-icon"><i class="fa-solid fa-pen-to-square"></i></span>
             <span class="sidebar-text flex items-center text-left min-w-0 flex-1">
@@ -173,7 +174,7 @@
             </span>
           </button>
 
-          <button id="tabBtnKpi" type="button" onclick="switchTab('kpi')" data-tooltip="Dashboard" title="Dashboard" class="sidebar-nav-btn">
+          <button id="tabBtnKpi" type="button" data-on-click="switchTab" data-arg="kpi" data-tooltip="Dashboard" title="Dashboard" class="sidebar-nav-btn">
             <span class="sidebar-active-bar" aria-hidden="true"></span>
             <span class="sidebar-nav-icon"><i class="fa-solid fa-chart-pie"></i></span>
             <span class="sidebar-text flex items-center text-left min-w-0 flex-1">
@@ -181,7 +182,7 @@
             </span>
           </button>
 
-          <button id="tabBtnLogs" type="button" onclick="switchTab('logs')" data-tooltip="Incident Records" title="Incident Records" class="sidebar-nav-btn">
+          <button id="tabBtnLogs" type="button" data-on-click="switchTab" data-arg="logs" data-tooltip="Incident Records" title="Incident Records" class="sidebar-nav-btn">
             <span class="sidebar-active-bar" aria-hidden="true"></span>
             <span class="sidebar-nav-icon"><i class="fa-solid fa-table-list"></i></span>
             <span class="sidebar-text flex items-center text-left min-w-0 flex-1">
@@ -190,7 +191,7 @@
             <span id="sidebarRecordCountBadge" class="sidebar-text sidebar-count-pill">0</span>
           </button>
 
-          <button id="tabBtnAll" type="button" onclick="switchTab('all')" data-tooltip="Full Overview" title="Full Overview" class="sidebar-nav-btn">
+          <button id="tabBtnAll" type="button" data-on-click="switchTab" data-arg="all" data-tooltip="Full Overview" title="Full Overview" class="sidebar-nav-btn">
             <span class="sidebar-active-bar" aria-hidden="true"></span>
             <span class="sidebar-nav-icon"><i class="fa-solid fa-layer-group"></i></span>
             <span class="sidebar-text flex items-center text-left min-w-0 flex-1">
@@ -203,7 +204,7 @@
         <div id="sidebarAdminGroup" class="hidden pt-4 border-t border-slate-200/80 space-y-1">
           <p class="sidebar-group-label sidebar-text px-2.5 pb-1.5 text-[10px] font-extrabold uppercase tracking-[0.14em] text-slate-500">Administration</p>
 
-          <button id="tabBtnSettings" type="button" onclick="switchTab('settings')" data-tooltip="Master Settings" title="Master Settings (Admin Only)" class="sidebar-nav-btn hidden">
+          <button id="tabBtnSettings" type="button" data-on-click="switchTab" data-arg="settings" data-tooltip="Master Settings" title="Master Settings (Admin Only)" class="sidebar-nav-btn hidden">
             <span class="sidebar-active-bar" aria-hidden="true"></span>
             <span class="sidebar-nav-icon"><i class="fa-solid fa-sliders"></i></span>
             <span class="sidebar-text flex items-center text-left min-w-0 flex-1">
@@ -215,7 +216,7 @@
 
       <!-- Sidebar Footer: Command Hub Shortcut & Active Identity -->
       <div class="sidebar-footer px-3 py-3 border-t border-slate-200/80 space-y-2">
-        <button type="button" id="sidebarCmdBtn" onclick="if (typeof openCommandPalette === 'function') openCommandPalette(); closeMobileSidebar();" data-tooltip="Quick Jump (Ctrl+K)" title="Open Command Palette (Ctrl+K)" class="sidebar-cmd-btn w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors cursor-pointer">
+        <button type="button" id="sidebarCmdBtn" data-on-click="openCommandPalette;closeMobileSidebar" data-tooltip="Quick Jump (Ctrl+K)" title="Open Command Palette (Ctrl+K)" class="sidebar-cmd-btn w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors cursor-pointer">
           <span class="flex items-center gap-2.5 min-w-0">
             <i class="fa-solid fa-magnifying-glass text-slate-500 text-xs shrink-0"></i>
             <span class="sidebar-text truncate">Quick Jump</span>
@@ -248,7 +249,7 @@
             <p id="mobileActiveTabTitle" class="text-xs font-extrabold text-slate-900 truncate mt-0.5">Downtime Entry</p>
           </div>
         </div>
-        <button type="button" onclick="toggleMobileSidebar()" class="px-3 py-2 rounded-lg bg-[#0F1115] hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer" aria-label="Open navigation menu">
+        <button type="button" data-on-click="toggleMobileSidebar" class="px-3 py-2 rounded-lg bg-[#0F1115] hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer" aria-label="Open navigation menu">
           <i class="fa-solid fa-bars text-[11px]"></i>
           <span>Menu</span>
         </button>
@@ -299,10 +300,10 @@
             </label>
             <div class="grid grid-cols-5 gap-1.5">
               <div class="col-span-3 relative">
-                <input type="date" id="issueDate" name="issueDate" required onchange="handleDateTimeChange()" class="form-input-modern px-2.5 font-medium text-xs">
+                <input type="date" id="issueDate" name="issueDate" required data-on-change="handleDateTimeChange" class="form-input-modern px-2.5 font-medium text-xs">
               </div>
               <div class="col-span-2 relative">
-                <input type="time" id="issueTime" name="issueTime" onchange="handleDateTimeChange()" class="form-input-modern px-2 font-medium text-xs font-mono" title="Incident Start Time">
+                <input type="time" id="issueTime" name="issueTime" data-on-change="handleDateTimeChange" class="form-input-modern px-2 font-medium text-xs font-mono" title="Incident Start Time">
               </div>
             </div>
           </div>
@@ -325,7 +326,7 @@
             </label>
             <input type="hidden" id="area" name="area" value="">
             
-            <button type="button" id="btnToggleFormAreaDropdown" onclick="toggleFormDropdown('area', event)" class="form-input-modern py-2.5 px-3.5 text-xs w-full font-semibold flex items-center justify-between gap-2 bg-white hover:bg-slate-50 border border-slate-200 shadow-xs cursor-pointer select-none rounded-xl">
+            <button type="button" id="btnToggleFormAreaDropdown" data-on-click="toggleFormDropdown" data-args="[&quot;area&quot;,&quot;$event&quot;]" class="form-input-modern py-2.5 px-3.5 text-xs w-full font-semibold flex items-center justify-between gap-2 bg-white hover:bg-slate-50 border border-slate-200 shadow-xs cursor-pointer select-none rounded-xl">
               <span class="flex items-center gap-2 truncate">
                 <i class="fa-solid fa-building-flag text-[#E60012] text-xs"></i>
                 <span id="labelFormArea" class="text-slate-500">-- Select Area / Plant --</span>
@@ -340,17 +341,17 @@
             <div id="panelFormAreaDropdown" class="hidden absolute left-0 top-full mt-1.5 w-full sm:min-w-[280px] bg-white rounded-xl shadow-2xl border border-slate-200 z-50 p-3 space-y-2">
               <!-- Search inside Area Dropdown -->
               <div class="relative">
-                <input type="text" id="searchFormArea" oninput="filterFormAreaList()" placeholder="Search area/plant..." class="form-input-modern pl-8 py-1.5 text-xs w-full">
+                <input type="text" id="searchFormArea" data-on-input="filterFormAreaList" placeholder="Search area/plant..." class="form-input-modern pl-8 py-1.5 text-xs w-full">
                 <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
               </div>
               <!-- Action Buttons: Select All / Unselect All -->
               <div class="flex items-center justify-between pt-1 border-b border-slate-100 pb-1.5 text-xs">
                 <div class="flex items-center gap-2">
-                  <button type="button" onclick="selectAllFormAreas(true)" class="text-[11px] font-bold text-blue-600 hover:text-blue-800 transition-colors cursor-pointer">
+                  <button type="button" data-on-click="selectAllFormAreas" data-args="[true]" class="text-[11px] font-bold text-blue-600 hover:text-blue-800 transition-colors cursor-pointer">
                     Select All
                   </button>
                   <span class="text-slate-300">|</span>
-                  <button type="button" onclick="selectAllFormAreas(false)" class="text-[11px] font-bold text-slate-500 hover:text-red-600 transition-colors cursor-pointer">
+                  <button type="button" data-on-click="selectAllFormAreas" data-args="[false]" class="text-[11px] font-bold text-slate-500 hover:text-red-600 transition-colors cursor-pointer">
                     Unselect All
                   </button>
                 </div>
@@ -372,10 +373,10 @@
               <!-- Critical / Machine Specific Option Switcher (UI-04: Clear accessible label) -->
               <div class="flex items-center gap-1.5 bg-slate-100 px-2 py-0.5 rounded-lg border border-slate-200" title="Is this a machine-specific / critical bottleneck issue?">
                 <span class="text-[10px] font-bold text-slate-600 uppercase tracking-wider">Critical:</span>
-                <button type="button" id="btn-crit-no" onclick="setCriticalMachine('No')" class="px-2 py-0.5 text-[10px] font-bold rounded-md bg-white text-slate-800 shadow-sm transition-all cursor-pointer" aria-pressed="true">
+                <button type="button" id="btn-crit-no" data-on-click="setCriticalMachine" data-arg="No" class="px-2 py-0.5 text-[10px] font-bold rounded-md bg-white text-slate-800 shadow-sm transition-all cursor-pointer" aria-pressed="true">
                   No
                 </button>
-                <button type="button" id="btn-crit-yes" onclick="setCriticalMachine('Yes')" class="px-2 py-0.5 text-[10px] font-bold rounded-md text-slate-500 hover:text-red-600 transition-all cursor-pointer" aria-pressed="false">
+                <button type="button" id="btn-crit-yes" data-on-click="setCriticalMachine" data-arg="Yes" class="px-2 py-0.5 text-[10px] font-bold rounded-md text-slate-500 hover:text-red-600 transition-all cursor-pointer" aria-pressed="false">
                   Yes
                 </button>
               </div>
@@ -383,7 +384,7 @@
             <input type="hidden" id="isCritical" name="isCritical" value="No">
             <input type="hidden" id="machineNo" name="machineNo" value="">
 
-            <button type="button" id="btnToggleFormMachineDropdown" onclick="toggleFormDropdown('machine', event)" class="form-input-modern py-2.5 px-3.5 text-xs w-full font-mono font-bold flex items-center justify-between gap-2 bg-white hover:bg-slate-50 border border-slate-200 shadow-xs cursor-pointer select-none rounded-xl">
+            <button type="button" id="btnToggleFormMachineDropdown" data-on-click="toggleFormDropdown" data-args="[&quot;machine&quot;,&quot;$event&quot;]" class="form-input-modern py-2.5 px-3.5 text-xs w-full font-mono font-bold flex items-center justify-between gap-2 bg-white hover:bg-slate-50 border border-slate-200 shadow-xs cursor-pointer select-none rounded-xl">
               <span class="flex items-center gap-2 truncate">
                 <i class="fa-solid fa-industry text-[#E60012] text-xs"></i>
                 <span id="labelFormMachine" class="text-slate-500 font-sans font-semibold">-- Select Machine Code --</span>
@@ -398,17 +399,17 @@
             <div id="panelFormMachineDropdown" class="hidden absolute left-0 lg:left-auto lg:right-0 top-full mt-1.5 w-full sm:min-w-[340px] max-w-[calc(100vw-2rem)] bg-white rounded-xl shadow-2xl border border-slate-200 z-50 p-3 space-y-2">
               <!-- Search inside Machine Dropdown -->
               <div class="relative">
-                <input type="text" id="searchFormMachine" oninput="filterFormMachineList()" placeholder="Search machine code, name, process..." class="form-input-modern pl-8 py-1.5 text-xs w-full">
+                <input type="text" id="searchFormMachine" data-on-input="filterFormMachineList" placeholder="Search machine code, name, process..." class="form-input-modern pl-8 py-1.5 text-xs w-full">
                 <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
               </div>
               <!-- Action Buttons: Select All / Unselect All -->
               <div class="flex items-center justify-between pt-1 border-b border-slate-100 pb-1.5 text-xs">
                 <div class="flex items-center gap-2">
-                  <button type="button" onclick="selectAllFormMachines(true)" class="text-[11px] font-bold text-blue-600 hover:text-blue-800 transition-colors cursor-pointer">
+                  <button type="button" data-on-click="selectAllFormMachines" data-args="[true]" class="text-[11px] font-bold text-blue-600 hover:text-blue-800 transition-colors cursor-pointer">
                     Select All
                   </button>
                   <span class="text-slate-300">|</span>
-                  <button type="button" onclick="selectAllFormMachines(false)" class="text-[11px] font-bold text-slate-500 hover:text-red-600 transition-colors cursor-pointer">
+                  <button type="button" data-on-click="selectAllFormMachines" data-args="[false]" class="text-[11px] font-bold text-slate-500 hover:text-red-600 transition-colors cursor-pointer">
                     Unselect All
                   </button>
                 </div>
@@ -438,7 +439,7 @@
               Downtime Min <span class="required-star">*</span>
             </label>
             <div class="relative">
-              <input type="number" id="downtimeMinutes" name="downtimeMinutes" min="1" max="100000" step="1" placeholder="Min" required oninput="calculateTotalDowntime()" class="form-input-modern font-mono font-bold text-red-600 text-base pr-12">
+              <input type="number" id="downtimeMinutes" name="downtimeMinutes" min="1" max="100000" step="1" placeholder="Min" required data-on-input="calculateTotalDowntime" class="form-input-modern font-mono font-bold text-red-600 text-base pr-12">
               <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400">mins</span>
             </div>
           </div>
@@ -449,7 +450,7 @@
               No of Machines <span class="required-star">*</span>
             </label>
             <div class="relative">
-              <input type="number" id="affectedMachines" name="affectedMachines" min="1" max="1000" step="1" value="1" required oninput="this.dataset.manualOverride='true'; calculateTotalDowntime()" class="form-input-modern font-mono font-bold text-slate-800 text-base pr-10">
+              <input type="number" id="affectedMachines" name="affectedMachines" min="1" max="1000" step="1" value="1" required data-on-input="$markManualOverride;calculateTotalDowntime" class="form-input-modern font-mono font-bold text-slate-800 text-base pr-10">
               <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400">qty</span>
             </div>
           </div>
@@ -518,10 +519,10 @@
             </label>
             <div class="grid grid-cols-5 gap-1.5">
               <div class="col-span-3 relative">
-                <input type="date" id="closedDate" name="closedDate" disabled onchange="handleDateTimeChange()" class="form-input-modern px-2.5 font-medium text-xs">
+                <input type="date" id="closedDate" name="closedDate" disabled data-on-change="handleDateTimeChange" class="form-input-modern px-2.5 font-medium text-xs">
               </div>
               <div class="col-span-2 relative">
-                <input type="time" id="closedTime" name="closedTime" disabled onchange="handleDateTimeChange()" class="form-input-modern px-2 font-medium text-xs font-mono" title="Incident End Time">
+                <input type="time" id="closedTime" name="closedTime" disabled data-on-change="handleDateTimeChange" class="form-input-modern px-2 font-medium text-xs font-mono" title="Incident End Time">
               </div>
             </div>
           </div>
@@ -536,7 +537,7 @@
                 <button type="button" id="btn-add-technician" class="text-[11px] font-bold text-red-600 hover:text-red-700 flex items-center gap-1 cursor-pointer" title="Add New Responsible Person">
                   <i class="fa-solid fa-plus text-[9px]"></i> Add
                 </button>
-                <button type="button" id="btn-edit-technician" onclick="promptEditSelectedTechnician()" class="text-[11px] font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1 cursor-pointer" title="Edit / Rename selected Responsible Person">
+                <button type="button" id="btn-edit-technician" data-on-click="promptEditSelectedTechnician" class="text-[11px] font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1 cursor-pointer" title="Edit / Rename selected Responsible Person">
                   <i class="fa-solid fa-pencil text-[9px]"></i> Edit
                 </button>
               </div>
@@ -576,7 +577,7 @@
         <!-- Bottom Form Buttons (Yokohama Red & Yellow Action Buttons) -->
         <div class="flex flex-wrap items-center justify-between pt-4 border-t border-slate-200 gap-3">
           <div class="flex items-center justify-between w-full">
-            <button type="button" onclick="handleConfirmClearForm()" class="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-300 shadow-2xs transition-all active:scale-95 cursor-pointer">
+            <button type="button" data-on-click="handleConfirmClearForm" class="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-300 shadow-2xs transition-all active:scale-95 cursor-pointer">
               <i class="fa-solid fa-eraser mr-1 text-slate-400"></i> Clear Form
             </button>
             <button type="submit" id="btn-save-record" class="btn-yoko-red shadow-lg active:scale-95">
@@ -621,26 +622,26 @@
             
             <!-- Quick View Presets -->
             <div class="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50 text-xs">
-              <button type="button" onclick="setViewPreset('executive')" data-preset="executive" class="view-preset-btn px-2.5 py-1 rounded-md font-bold transition-all bg-slate-900 text-white shadow-xs">Executive</button>
-              <button type="button" onclick="setViewPreset('operations')" data-preset="operations" class="view-preset-btn px-2.5 py-1 rounded-md font-bold transition-all bg-white text-slate-600 hover:text-slate-900">Operations</button>
-              <button type="button" onclick="setViewPreset('maintenance')" data-preset="maintenance" class="view-preset-btn px-2.5 py-1 rounded-md font-bold transition-all bg-white text-slate-600 hover:text-slate-900">Maintenance</button>
+              <button type="button" data-on-click="setViewPreset" data-arg="executive" data-preset="executive" class="view-preset-btn px-2.5 py-1 rounded-md font-bold transition-all bg-slate-900 text-white shadow-xs">Executive</button>
+              <button type="button" data-on-click="setViewPreset" data-arg="operations" data-preset="operations" class="view-preset-btn px-2.5 py-1 rounded-md font-bold transition-all bg-white text-slate-600 hover:text-slate-900">Operations</button>
+              <button type="button" data-on-click="setViewPreset" data-arg="maintenance" data-preset="maintenance" class="view-preset-btn px-2.5 py-1 rounded-md font-bold transition-all bg-white text-slate-600 hover:text-slate-900">Maintenance</button>
             </div>
 
             <!-- Command Palette Shortcut Button (Ctrl+K) -->
-            <button type="button" onclick="openCommandPalette()" class="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-all flex items-center gap-1.5 shadow-xs cursor-pointer" title="Open Global Command Palette (Ctrl+K)">
+            <button type="button" data-on-click="openCommandPalette" class="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-all flex items-center gap-1.5 shadow-xs cursor-pointer" title="Open Global Command Palette (Ctrl+K)">
               <i class="fa-solid fa-terminal text-slate-400 text-xs"></i>
               <span class="font-mono text-[11px] bg-slate-100 px-1 rounded border border-slate-200">Ctrl&nbsp;K</span>
             </button>
 
             <!-- Theme Switcher: Light / Dark / Wall Display -->
             <div class="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50 text-xs">
-              <button type="button" onclick="setObsTheme('light')" data-theme-val="light" class="theme-toggle-btn p-1.5 rounded-md text-xs font-bold transition-all bg-[#E60012] text-white" title="Light Theme">
+              <button type="button" data-on-click="setObsTheme" data-arg="light" data-theme-val="light" class="theme-toggle-btn p-1.5 rounded-md text-xs font-bold transition-all bg-[#E60012] text-white" title="Light Theme">
                 <i class="fa-solid fa-sun"></i>
               </button>
-              <button type="button" onclick="setObsTheme('dark')" data-theme-val="dark" class="theme-toggle-btn p-1.5 rounded-md text-xs font-bold transition-all text-slate-400 hover:text-slate-700" title="Dark Observability Theme">
+              <button type="button" data-on-click="setObsTheme" data-arg="dark" data-theme-val="dark" class="theme-toggle-btn p-1.5 rounded-md text-xs font-bold transition-all text-slate-400 hover:text-slate-700" title="Dark Observability Theme">
                 <i class="fa-solid fa-moon"></i>
               </button>
-              <button type="button" onclick="setObsTheme('control-room')" data-theme-val="control-room" class="theme-toggle-btn p-1.5 rounded-md text-xs font-bold transition-all text-slate-400 hover:text-slate-700" title="Control Room (Wall Display)">
+              <button type="button" data-on-click="setObsTheme" data-arg="control-room" data-theme-val="control-room" class="theme-toggle-btn p-1.5 rounded-md text-xs font-bold transition-all text-slate-400 hover:text-slate-700" title="Control Room (Wall Display)">
                 <i class="fa-solid fa-desktop"></i>
               </button>
             </div>
@@ -677,19 +678,19 @@
             <!-- From: Start Date -->
             <div class="flex items-center gap-1.5 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs">
               <span class="font-bold text-slate-500 uppercase tracking-wider text-[10px]">From:</span>
-              <input type="date" id="dashboardStartDate" onchange="onDashboardDateFilterChange()" class="text-xs font-semibold text-slate-800 bg-transparent border-none focus:outline-none cursor-pointer">
+              <input type="date" id="dashboardStartDate" data-on-change="onDashboardDateFilterChange" class="text-xs font-semibold text-slate-800 bg-transparent border-none focus:outline-none cursor-pointer">
             </div>
 
             <!-- To: End Date -->
             <div class="flex items-center gap-1.5 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs">
               <span class="font-bold text-slate-500 uppercase tracking-wider text-[10px]">To:</span>
-              <input type="date" id="dashboardEndDate" onchange="onDashboardDateFilterChange()" class="text-xs font-semibold text-slate-800 bg-transparent border-none focus:outline-none cursor-pointer">
+              <input type="date" id="dashboardEndDate" data-on-change="onDashboardDateFilterChange" class="text-xs font-semibold text-slate-800 bg-transparent border-none focus:outline-none cursor-pointer">
             </div>
 
             <!-- Month Dropdown -->
             <div class="flex items-center gap-1.5 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs">
               <span class="font-bold text-slate-500 uppercase tracking-wider text-[10px]">Month:</span>
-              <select id="dashboardMonthFilter" onchange="onDashboardMonthChange(this.value)" class="text-xs font-bold text-slate-800 bg-transparent border-none focus:outline-none cursor-pointer">
+              <select id="dashboardMonthFilter" data-on-change="onDashboardMonthChange" data-arg="$value" class="text-xs font-bold text-slate-800 bg-transparent border-none focus:outline-none cursor-pointer">
                 <option value="ALL">All Months</option>
               </select>
             </div>
@@ -697,7 +698,7 @@
             <!-- Year Dropdown -->
             <div class="flex items-center gap-1.5 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs">
               <span class="font-bold text-slate-500 uppercase tracking-wider text-[10px]">Year / FY:</span>
-              <select id="dashboardYearFilter" onchange="onDashboardYearChange(this.value)" class="text-xs font-bold text-slate-800 bg-transparent border-none focus:outline-none cursor-pointer">
+              <select id="dashboardYearFilter" data-on-change="onDashboardYearChange" data-arg="$value" class="text-xs font-bold text-slate-800 bg-transparent border-none focus:outline-none cursor-pointer">
                 <option value="2026">CY 2026 (Jan - Dec)</option>
                 <option value="FY2026">FY 2026-27 (Apr - Mar)</option>
                 <option value="ALL">All Periods</option>
@@ -705,7 +706,7 @@
             </div>
 
             <!-- Reset Filter Button -->
-            <button type="button" onclick="resetDashboardFilters()" class="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 transition-colors flex items-center gap-1 cursor-pointer" title="Reset date filters">
+            <button type="button" data-on-click="resetDashboardFilters" class="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 transition-colors flex items-center gap-1 cursor-pointer" title="Reset date filters">
               <i class="fa-solid fa-rotate-left text-[10px]"></i>
               <span>Reset</span>
             </button>
@@ -713,7 +714,7 @@
 
           <div class="flex items-center gap-2">
             <!-- Export Current Dashboard Month/Date Excel Button -->
-            <button type="button" onclick="exportDashboardPeriodExcel()" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition-all flex items-center gap-1.5 shadow-xs border border-emerald-700 active:scale-95 cursor-pointer" title="Export Executive Excel Report for currently selected Month/Date">
+            <button type="button" data-on-click="exportDashboardPeriodExcel" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition-all flex items-center gap-1.5 shadow-xs border border-emerald-700 active:scale-95 cursor-pointer" title="Export Executive Excel Report for currently selected Month/Date">
               <i class="fa-solid fa-file-excel text-emerald-100 text-xs"></i>
               <span id="btnExportDashboardPeriodText">Export All Excel</span>
             </button>
@@ -727,17 +728,17 @@
         <div class="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2.5">
           <div class="flex flex-wrap items-center gap-1.5 text-xs">
             <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider font-mono mr-1">Presets:</span>
-            <button type="button" onclick="setQuickDatePreset('today')" class="preset-pill px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] transition-all">Today</button>
-            <button type="button" onclick="setQuickDatePreset('7d')" class="preset-pill px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] transition-all">7 Days</button>
-            <button type="button" onclick="setQuickDatePreset('30d')" class="preset-pill px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] transition-all">30 Days</button>
-            <button type="button" onclick="setQuickDatePreset('this-month')" class="preset-pill px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] transition-all">This Month</button>
-            <button type="button" onclick="setQuickDatePreset('last-month')" class="preset-pill px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] transition-all">Last Month</button>
-            <button type="button" onclick="setQuickDatePreset('this-fy')" class="preset-pill px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] transition-all">This FY</button>
+            <button type="button" data-on-click="setQuickDatePreset" data-arg="today" class="preset-pill px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] transition-all">Today</button>
+            <button type="button" data-on-click="setQuickDatePreset" data-arg="7d" class="preset-pill px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] transition-all">7 Days</button>
+            <button type="button" data-on-click="setQuickDatePreset" data-arg="30d" class="preset-pill px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] transition-all">30 Days</button>
+            <button type="button" data-on-click="setQuickDatePreset" data-arg="this-month" class="preset-pill px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] transition-all">This Month</button>
+            <button type="button" data-on-click="setQuickDatePreset" data-arg="last-month" class="preset-pill px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] transition-all">Last Month</button>
+            <button type="button" data-on-click="setQuickDatePreset" data-arg="this-fy" class="preset-pill px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] transition-all">This FY</button>
           </div>
 
           <!-- MoM Comparison Toggle -->
           <label class="inline-flex items-center gap-2 cursor-pointer text-xs select-none bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200">
-            <input type="checkbox" id="toggleMoMCompare" onchange="onToggleMoMCompare(this.checked)" class="rounded text-[#E60012] focus:ring-red-500 cursor-pointer">
+            <input type="checkbox" id="toggleMoMCompare" data-on-change="onToggleMoMCompare" data-arg="$checked" class="rounded text-[#E60012] focus:ring-red-500 cursor-pointer">
             <span class="font-bold text-slate-700 text-[11px]">Compare to Prior Period</span>
           </label>
         </div>
@@ -747,14 +748,14 @@
           <!-- Drill-down Breadcrumbs -->
           <div class="flex items-center gap-1.5 text-xs font-mono">
             <span class="text-slate-400 font-bold text-[10px] uppercase tracking-wider">Drill-Down:</span>
-            <button type="button" onclick="drillDownTo('plant')" class="text-slate-900 hover:text-red-600 font-bold transition-colors">Plant Operations</button>
+            <button type="button" data-on-click="drillDownTo" data-arg="plant" class="text-slate-900 hover:text-red-600 font-bold transition-colors">Plant Operations</button>
             <span id="bcAreaSep" class="text-slate-300 hidden">&gt;</span>
-            <button type="button" id="bcArea" onclick="drillDownTo('area')" class="text-red-600 font-bold hidden"></button>
+            <button type="button" id="bcArea" data-on-click="drillDownTo" data-arg="area" class="text-red-600 font-bold hidden"></button>
             <span id="bcProcessSep" class="text-slate-300 hidden">&gt;</span>
-            <button type="button" id="bcProcess" onclick="drillDownTo('process')" class="text-blue-600 font-bold hidden"></button>
+            <button type="button" id="bcProcess" data-on-click="drillDownTo" data-arg="process" class="text-blue-600 font-bold hidden"></button>
             <span id="bcMachineSep" class="text-slate-300 hidden">&gt;</span>
             <span id="bcMachine" class="text-emerald-600 font-bold hidden"></span>
-            <button type="button" id="btnResetDrillDown" onclick="resetDrillDown()" class="ml-2 text-[10px] text-slate-400 hover:text-slate-700 underline hidden">Reset</button>
+            <button type="button" id="btnResetDrillDown" data-on-click="resetDrillDown" class="ml-2 text-[10px] text-slate-400 hover:text-slate-700 underline hidden">Reset</button>
           </div>
 
           <!-- Active Filter Chips Container -->
@@ -770,7 +771,7 @@
       <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5">
         
         <!-- CARD 1: OVERALL AVAILABILITY % -->
-        <div class="obs-card p-4 relative overflow-hidden flex flex-col justify-between cursor-pointer group" onclick="switchTab('kpi')" title="Click to inspect Plant Availability Breakdown">
+        <div class="obs-card p-4 relative overflow-hidden flex flex-col justify-between cursor-pointer group" data-on-click="switchTab" data-arg="kpi" title="Click to inspect Plant Availability Breakdown">
           <div class="flex items-center justify-between">
             <span class="text-[11px] font-bold uppercase text-slate-500 tracking-wider">Availability</span>
             <div class="relative w-8 h-8 flex items-center justify-center">
@@ -795,7 +796,7 @@
         </div>
 
         <!-- CARD 2: TOTAL PLANT DOWNTIME -->
-        <div class="obs-card p-4 relative overflow-hidden flex flex-col justify-between cursor-pointer group" onclick="switchTab('kpi')" title="Click to view Downtime Breakdown">
+        <div class="obs-card p-4 relative overflow-hidden flex flex-col justify-between cursor-pointer group" data-on-click="switchTab" data-arg="kpi" title="Click to view Downtime Breakdown">
           <div class="flex items-center justify-between">
             <span class="text-[11px] font-bold uppercase text-slate-500 tracking-wider">Total Downtime</span>
             <div class="w-7 h-7 rounded-lg bg-red-50 text-red-600 flex items-center justify-center">
@@ -819,7 +820,7 @@
         </div>
 
         <!-- CARD 3: ACTIVE OPEN OUTAGES -->
-        <div class="obs-card p-4 relative overflow-hidden flex flex-col justify-between cursor-pointer group" onclick="switchTab('logs')" title="Click to filter Open Incident Tickets">
+        <div class="obs-card p-4 relative overflow-hidden flex flex-col justify-between cursor-pointer group" data-on-click="switchTab" data-arg="logs" title="Click to filter Open Incident Tickets">
           <div class="flex items-center justify-between">
             <span class="text-[11px] font-bold uppercase text-slate-500 tracking-wider">Open Incidents</span>
             <div class="flex items-center gap-1.5">
@@ -844,7 +845,7 @@
         </div>
 
         <!-- CARD 4: MTTR (MEAN TIME TO RESOLVE) -->
-        <div class="obs-card p-4 relative overflow-hidden flex flex-col justify-between cursor-pointer group" onclick="switchTab('kpi')" title="Mean Time To Resolve across closed failures">
+        <div class="obs-card p-4 relative overflow-hidden flex flex-col justify-between cursor-pointer group" data-on-click="switchTab" data-arg="kpi" title="Mean Time To Resolve across closed failures">
           <div class="flex items-center justify-between">
             <span class="text-[11px] font-bold uppercase text-slate-500 tracking-wider">MTTR</span>
             <div class="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
@@ -866,7 +867,7 @@
         </div>
 
         <!-- CARD 5: CLOSURE RATE % -->
-        <div class="obs-card p-4 relative overflow-hidden flex flex-col justify-between cursor-pointer group" onclick="switchTab('logs')" title="Percentage of reported issues resolved">
+        <div class="obs-card p-4 relative overflow-hidden flex flex-col justify-between cursor-pointer group" data-on-click="switchTab" data-arg="logs" title="Percentage of reported issues resolved">
           <div class="flex items-center justify-between">
             <span class="text-[11px] font-bold uppercase text-slate-500 tracking-wider">Closure Rate</span>
             <div class="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
@@ -891,7 +892,7 @@
         </div>
 
         <!-- CARD 6: CRITICAL BOTTLENECK EQUIPMENT -->
-        <div class="obs-card p-4 relative overflow-hidden flex flex-col justify-between cursor-pointer group" onclick="switchTab('logs')" title="Bottleneck production units down right now">
+        <div class="obs-card p-4 relative overflow-hidden flex flex-col justify-between cursor-pointer group" data-on-click="switchTab" data-arg="logs" title="Bottleneck production units down right now">
           <div class="flex items-center justify-between">
             <span class="text-[11px] font-bold uppercase text-slate-500 tracking-wider">Critical Assets</span>
             <div class="w-7 h-7 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
@@ -951,11 +952,11 @@
               <!-- Car Speedometer Color Options -->
               <div class="flex items-center gap-1.5 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200" title="Speedometer Car Color Options">
                 <span class="text-[9px] font-bold uppercase text-slate-400 font-mono hidden sm:inline">Color:</span>
-                <button type="button" onclick="setSpeedometerColor('multi')" id="speedo-btn-multi" class="w-4 h-4 rounded-full bg-gradient-to-r from-red-500 via-amber-400 to-emerald-500 border border-slate-300 ring-2 ring-emerald-500 hover:scale-125 transition-all cursor-pointer" title="Car Tachometer (Multi-Color)" aria-label="Car Tachometer Multi-Color"></button>
-                <button type="button" onclick="setSpeedometerColor('red')" id="speedo-btn-red" class="w-4 h-4 rounded-full bg-[#E60012] border border-slate-300 hover:scale-125 transition-all cursor-pointer" title="Sport Red" aria-label="Sport Red"></button>
-                <button type="button" onclick="setSpeedometerColor('cyan')" id="speedo-btn-cyan" class="w-4 h-4 rounded-full bg-cyan-400 border border-slate-300 hover:scale-125 transition-all cursor-pointer" title="Electric Cyan" aria-label="Electric Cyan"></button>
-                <button type="button" onclick="setSpeedometerColor('emerald')" id="speedo-btn-emerald" class="w-4 h-4 rounded-full bg-emerald-500 border border-slate-300 hover:scale-125 transition-all cursor-pointer" title="Eco Green" aria-label="Eco Green"></button>
-                <button type="button" onclick="setSpeedometerColor('amber')" id="speedo-btn-amber" class="w-4 h-4 rounded-full bg-amber-500 border border-slate-300 hover:scale-125 transition-all cursor-pointer" title="Racing Amber" aria-label="Racing Amber"></button>
+                <button type="button" data-on-click="setSpeedometerColor" data-arg="multi" id="speedo-btn-multi" class="w-4 h-4 rounded-full bg-gradient-to-r from-red-500 via-amber-400 to-emerald-500 border border-slate-300 ring-2 ring-emerald-500 hover:scale-125 transition-all cursor-pointer" title="Car Tachometer (Multi-Color)" aria-label="Car Tachometer Multi-Color"></button>
+                <button type="button" data-on-click="setSpeedometerColor" data-arg="red" id="speedo-btn-red" class="w-4 h-4 rounded-full bg-[#E60012] border border-slate-300 hover:scale-125 transition-all cursor-pointer" title="Sport Red" aria-label="Sport Red"></button>
+                <button type="button" data-on-click="setSpeedometerColor" data-arg="cyan" id="speedo-btn-cyan" class="w-4 h-4 rounded-full bg-cyan-400 border border-slate-300 hover:scale-125 transition-all cursor-pointer" title="Electric Cyan" aria-label="Electric Cyan"></button>
+                <button type="button" data-on-click="setSpeedometerColor" data-arg="emerald" id="speedo-btn-emerald" class="w-4 h-4 rounded-full bg-emerald-500 border border-slate-300 hover:scale-125 transition-all cursor-pointer" title="Eco Green" aria-label="Eco Green"></button>
+                <button type="button" data-on-click="setSpeedometerColor" data-arg="amber" id="speedo-btn-amber" class="w-4 h-4 rounded-full bg-amber-500 border border-slate-300 hover:scale-125 transition-all cursor-pointer" title="Racing Amber" aria-label="Racing Amber"></button>
               </div>
             </div>
 
@@ -1154,13 +1155,13 @@
             <div class="flex items-center gap-2">
               <!-- Mode Switcher: Pie Chart, Bar, Graph -->
               <div class="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200 text-xs" role="group">
-                <button type="button" id="btnCatChartPie" onclick="setCategoryChartType('pie')" class="px-2.5 py-1 text-xs font-bold rounded-md bg-white text-slate-900 shadow-xs flex items-center gap-1.5 transition-all" title="View as Pie / Donut Chart">
+                <button type="button" id="btnCatChartPie" data-on-click="setCategoryChartType" data-arg="pie" class="px-2.5 py-1 text-xs font-bold rounded-md bg-white text-slate-900 shadow-xs flex items-center gap-1.5 transition-all" title="View as Pie / Donut Chart">
                   <i class="fa-solid fa-chart-pie text-[#E60012]"></i> Pie Chart
                 </button>
-                <button type="button" id="btnCatChartBar" onclick="setCategoryChartType('bar')" class="px-2.5 py-1 text-xs font-bold rounded-md text-slate-600 hover:text-slate-900 flex items-center gap-1.5 transition-all" title="View as Bar Chart">
+                <button type="button" id="btnCatChartBar" data-on-click="setCategoryChartType" data-arg="bar" class="px-2.5 py-1 text-xs font-bold rounded-md text-slate-600 hover:text-slate-900 flex items-center gap-1.5 transition-all" title="View as Bar Chart">
                   <i class="fa-solid fa-chart-column text-blue-600"></i> Bar
                 </button>
-                <button type="button" id="btnCatChartLine" onclick="setCategoryChartType('line')" class="px-2.5 py-1 text-xs font-bold rounded-md text-slate-600 hover:text-slate-900 flex items-center gap-1.5 transition-all" title="View as Line Graph">
+                <button type="button" id="btnCatChartLine" data-on-click="setCategoryChartType" data-arg="line" class="px-2.5 py-1 text-xs font-bold rounded-md text-slate-600 hover:text-slate-900 flex items-center gap-1.5 transition-all" title="View as Line Graph">
                   <i class="fa-solid fa-chart-line text-emerald-600"></i> Graph
                 </button>
               </div>
@@ -1186,11 +1187,11 @@
 
             <!-- 2D vs 3D Studio Mode Toggle -->
             <div class="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200 text-xs shrink-0" role="group">
-              <button type="button" id="btnMode2D" onclick="setVisualizerMode('2d')" class="px-3 py-1 rounded-md font-bold text-xs bg-white text-slate-900 shadow-xs flex items-center gap-1.5 transition-all">
+              <button type="button" id="btnMode2D" data-on-click="setVisualizerMode" data-arg="2d" class="px-3 py-1 rounded-md font-bold text-xs bg-white text-slate-900 shadow-xs flex items-center gap-1.5 transition-all">
                 <i class="fa-solid fa-chart-simple text-blue-600"></i>
                 <span>2D Suite</span>
               </button>
-              <button type="button" id="btnMode3D" onclick="setVisualizerMode('3d')" class="px-3 py-1 rounded-md font-bold text-xs text-slate-600 hover:text-slate-900 flex items-center gap-1.5 transition-all">
+              <button type="button" id="btnMode3D" data-on-click="setVisualizerMode" data-arg="3d" class="px-3 py-1 rounded-md font-bold text-xs text-slate-600 hover:text-slate-900 flex items-center gap-1.5 transition-all">
                 <i class="fa-solid fa-cube text-[#E60012]"></i>
                 <span>3D Studio</span>
               </button>
@@ -1208,10 +1209,10 @@
                 <span class="text-[9px] font-mono px-2 py-0.5 rounded bg-blue-900/60 text-blue-300 border border-blue-700">WEBGL LIVE CORE</span>
               </div>
               <div class="flex items-center gap-2 text-xs">
-                <button type="button" onclick="reset3DCamera()" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-mono transition-colors">
+                <button type="button" data-on-click="reset3DCamera" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-mono transition-colors">
                   <i class="fa-solid fa-arrows-rotate mr-1"></i>Reset Camera
                 </button>
-                <button type="button" onclick="toggle3DRotation()" id="btn3DRotation" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-mono transition-colors">
+                <button type="button" data-on-click="toggle3DRotation" id="btn3DRotation" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-mono transition-colors">
                   <i class="fa-solid fa-circle-play mr-1"></i>Auto Rotate
                 </button>
               </div>
@@ -1268,7 +1269,7 @@
                   <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2">
                     <i class="fa-solid fa-ranking-star text-[#E60012]"></i> Top 10 High-Impact Machinery Losses
                   </h4>
-                  <button type="button" onclick="toggleAllOffendersModal()" class="text-[10px] font-bold text-red-600 hover:text-red-800 underline font-mono">
+                  <button type="button" data-on-click="toggleAllOffendersModal" class="text-[10px] font-bold text-red-600 hover:text-red-800 underline font-mono">
                     View All
                   </button>
                 </div>
@@ -1317,8 +1318,8 @@
                     </h4>
                   </div>
                   <div class="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200 text-xs">
-                    <button type="button" id="btnVarianceWaterfall" onclick="setVarianceChartType('waterfall')" class="px-2 py-0.5 rounded font-bold text-[10px] bg-white text-slate-900 shadow-xs">Waterfall</button>
-                    <button type="button" id="btnVarianceDiverging" onclick="setVarianceChartType('diverging')" class="px-2 py-0.5 rounded font-bold text-[10px] text-slate-600 hover:text-slate-900">Diverging</button>
+                    <button type="button" id="btnVarianceWaterfall" data-on-click="setVarianceChartType" data-arg="waterfall" class="px-2 py-0.5 rounded font-bold text-[10px] bg-white text-slate-900 shadow-xs">Waterfall</button>
+                    <button type="button" id="btnVarianceDiverging" data-on-click="setVarianceChartType" data-arg="diverging" class="px-2 py-0.5 rounded font-bold text-[10px] text-slate-600 hover:text-slate-900">Diverging</button>
                   </div>
                 </div>
                 <div class="h-68 relative">
@@ -1339,7 +1340,7 @@
               </div>
               <div class="flex items-center gap-3">
                 <span class="text-[10px] font-mono text-slate-400 font-bold">Day 1</span>
-                <input type="range" id="rangeBrushSlider" min="1" max="31" value="31" oninput="onRangeBrushChange(this.value)" class="range-brush-slider cursor-pointer flex-1">
+                <input type="range" id="rangeBrushSlider" min="1" max="31" value="31" data-on-input="onRangeBrushChange" data-arg="$value" class="range-brush-slider cursor-pointer flex-1">
                 <span class="text-[10px] font-mono text-slate-400 font-bold">Day 31</span>
               </div>
             </div>
@@ -1542,23 +1543,23 @@
 
         <!-- Export Buttons & Logs Maintenance (Admin / Supervisor) -->
         <div id="tableExportButtons" class="hidden flex flex-wrap items-center gap-1.5 lg:ml-auto">
-          <button type="button" id="btnImportDowntimeExcel" onclick="openImportDowntimeModal()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-violet-600 hover:bg-violet-700 text-white inline-flex items-center gap-1.5 shadow-xs transition-all border border-violet-700 active:scale-95 cursor-pointer" title="Import Downtime Entry Excel file">
+          <button type="button" id="btnImportDowntimeExcel" data-on-click="openImportDowntimeModal" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-violet-600 hover:bg-violet-700 text-white inline-flex items-center gap-1.5 shadow-xs transition-all border border-violet-700 active:scale-95 cursor-pointer" title="Import Downtime Entry Excel file">
             <i class="fa-solid fa-file-import text-violet-100 text-xs"></i>
             <span>Import Excel</span>
           </button>
-          <button type="button" id="btnEmptyIncidentLogs" onclick="clearAllIncidentLogs()" class="hidden px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-white hover:bg-rose-50 text-slate-600 hover:text-rose-600 inline-flex items-center gap-1.5 shadow-2xs transition-all border border-slate-200 hover:border-rose-300 active:scale-95 cursor-pointer" title="Empty all downtime incident logs">
+          <button type="button" id="btnEmptyIncidentLogs" data-on-click="clearAllIncidentLogs" class="hidden px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-white hover:bg-rose-50 text-slate-600 hover:text-rose-600 inline-flex items-center gap-1.5 shadow-2xs transition-all border border-slate-200 hover:border-rose-300 active:scale-95 cursor-pointer" title="Empty all downtime incident logs">
             <i class="fa-solid fa-trash-can text-rose-500 text-xs"></i>
             <span>Empty Logs</span>
           </button>
-          <button type="button" onclick="openDateExportModal()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 hover:bg-slate-800 text-white inline-flex items-center gap-1.5 shadow-xs transition-all border border-slate-800 active:scale-95 cursor-pointer" title="Choose specific Date or Month to export">
+          <button type="button" data-on-click="openDateExportModal" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 hover:bg-slate-800 text-white inline-flex items-center gap-1.5 shadow-xs transition-all border border-slate-800 active:scale-95 cursor-pointer" title="Choose specific Date or Month to export">
             <i class="fa-regular fa-calendar-days text-amber-400 text-xs"></i>
             <span>Date Export</span>
           </button>
-          <button type="button" onclick="exportToExcel()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white inline-flex items-center gap-1.5 shadow-xs transition-all border border-emerald-700 active:scale-95 cursor-pointer" title="Export Excel (.xlsx) with Executive Dashboard (Sheet 1), Incident Logs & Uptime Matrix">
+          <button type="button" data-on-click="exportToExcel" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white inline-flex items-center gap-1.5 shadow-xs transition-all border border-emerald-700 active:scale-95 cursor-pointer" title="Export Excel (.xlsx) with Executive Dashboard (Sheet 1), Incident Logs & Uptime Matrix">
             <i class="fa-solid fa-file-excel text-emerald-100 text-xs"></i>
             <span>Excel (.xlsx)</span>
           </button>
-          <button type="button" onclick="exportToCSV()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-blue-600 hover:bg-blue-700 text-white inline-flex items-center gap-1.5 shadow-xs transition-all border border-blue-700 active:scale-95 cursor-pointer" title="Export CSV for selected or active period">
+          <button type="button" data-on-click="exportToCSV" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-blue-600 hover:bg-blue-700 text-white inline-flex items-center gap-1.5 shadow-xs transition-all border border-blue-700 active:scale-95 cursor-pointer" title="Export CSV for selected or active period">
             <i class="fa-solid fa-file-csv text-blue-100 text-xs"></i>
             <span>CSV</span>
           </button>
@@ -1595,23 +1596,23 @@
 
         <!-- View Mode Switcher: Compact Table vs Easy Cards -->
         <div class="inline-flex items-center rounded-lg bg-slate-100 p-0.5 border border-slate-200 text-xs" role="group" aria-label="Incident view mode">
-          <button type="button" id="btnLogViewTable" onclick="setIncidentLogViewMode('table')" class="px-2.5 py-1 rounded-md text-[11px] font-bold bg-white text-slate-900 shadow-2xs inline-flex items-center gap-1.5 transition-all cursor-pointer" title="Compact full-fit Table view">
+          <button type="button" id="btnLogViewTable" data-on-click="setIncidentLogViewMode" data-arg="table" class="px-2.5 py-1 rounded-md text-[11px] font-bold bg-white text-slate-900 shadow-2xs inline-flex items-center gap-1.5 transition-all cursor-pointer" title="Compact full-fit Table view">
             <i class="fa-solid fa-table-list text-indigo-600"></i> Table
           </button>
-          <button type="button" id="btnLogViewCards" onclick="setIncidentLogViewMode('cards')" class="px-2.5 py-1 rounded-md text-[11px] font-bold text-slate-600 hover:text-slate-900 inline-flex items-center gap-1.5 transition-all cursor-pointer" title="Easy-read Card view with large Edit/Delete buttons">
+          <button type="button" id="btnLogViewCards" data-on-click="setIncidentLogViewMode" data-arg="cards" class="px-2.5 py-1 rounded-md text-[11px] font-bold text-slate-600 hover:text-slate-900 inline-flex items-center gap-1.5 transition-all cursor-pointer" title="Easy-read Card view with large Edit/Delete buttons">
             <i class="fa-solid fa-grip text-slate-500"></i> Cards
           </button>
         </div>
 
         <!-- Toggle More Filters Button -->
-        <button type="button" id="btnToggleAdvancedFilters" onclick="toggleAdvancedTableFilters()" class="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition-all inline-flex items-center gap-1.5 cursor-pointer" title="Show or hide Area, Machine, Category, Process & Tech filters">
+        <button type="button" id="btnToggleAdvancedFilters" data-on-click="toggleAdvancedTableFilters" class="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition-all inline-flex items-center gap-1.5 cursor-pointer" title="Show or hide Area, Machine, Category, Process & Tech filters">
           <i class="fa-solid fa-sliders text-[11px]"></i>
           <span>Filters</span>
           <span id="activeFilterCountBadge" class="hidden px-1.5 py-0.2 rounded-full text-[10px] bg-indigo-600 text-white font-mono">0</span>
         </button>
 
         <!-- Reset All Filters Button -->
-        <button type="button" id="btnResetTableFilters" onclick="resetAllTableFilters()" class="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 border border-slate-200 transition-all inline-flex items-center gap-1.5 cursor-pointer ml-auto" title="Clear all active search and filters">
+        <button type="button" id="btnResetTableFilters" data-on-click="resetAllTableFilters" class="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 border border-slate-200 transition-all inline-flex items-center gap-1.5 cursor-pointer ml-auto" title="Clear all active search and filters">
           <i class="fa-solid fa-filter-circle-xmark text-slate-500"></i>
           <span>Reset</span>
         </button>
@@ -1634,7 +1635,7 @@
 
         <!-- MULTI-SELECT 1: Machine Code Filter (Select All, Unselect All, Search) -->
         <div class="relative" id="dropdownMachineFilterWrapper">
-          <button type="button" id="btnToggleMachineDropdown" onclick="toggleMultiSelectDropdown('machine', event)" class="form-input-modern py-1.5 px-2.5 text-xs w-auto font-semibold flex items-center justify-between gap-2 bg-white hover:bg-slate-50 border border-slate-200 shadow-2xs cursor-pointer select-none">
+          <button type="button" id="btnToggleMachineDropdown" data-on-click="toggleMultiSelectDropdown" data-args="[&quot;machine&quot;,&quot;$event&quot;]" class="form-input-modern py-1.5 px-2.5 text-xs w-auto font-semibold flex items-center justify-between gap-2 bg-white hover:bg-slate-50 border border-slate-200 shadow-2xs cursor-pointer select-none">
             <span class="flex items-center gap-1.5 truncate max-w-[145px]">
               <i class="fa-solid fa-industry text-[#E60012] text-xs"></i>
               <span id="labelMachineFilter">All Machine Codes</span>
@@ -1644,14 +1645,14 @@
           <!-- Popover Panel -->
           <div id="panelMachineDropdown" class="hidden absolute left-0 top-full mt-1.5 w-72 bg-white rounded-xl shadow-2xl border border-slate-200 z-50 p-3 space-y-2">
             <div class="relative">
-              <input type="text" id="searchMachineInDropdown" oninput="filterMachineListInDropdown()" placeholder="Search machine code or name..." class="form-input-modern pl-8 py-1.5 text-xs w-full">
+              <input type="text" id="searchMachineInDropdown" data-on-input="filterMachineListInDropdown" placeholder="Search machine code or name..." class="form-input-modern pl-8 py-1.5 text-xs w-full">
               <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
             </div>
             <div class="flex items-center justify-between pt-1 border-b border-slate-100 pb-1.5 text-xs">
               <div class="flex items-center gap-2">
-                <button type="button" onclick="selectAllMachines(true)" class="text-[11px] font-bold text-blue-600 hover:text-blue-800 transition-colors cursor-pointer">Select All</button>
+                <button type="button" data-on-click="selectAllMachines" data-args="[true]" class="text-[11px] font-bold text-blue-600 hover:text-blue-800 transition-colors cursor-pointer">Select All</button>
                 <span class="text-slate-300">|</span>
-                <button type="button" onclick="selectAllMachines(false)" class="text-[11px] font-bold text-slate-500 hover:text-red-600 transition-colors cursor-pointer">Unselect All</button>
+                <button type="button" data-on-click="selectAllMachines" data-args="[false]" class="text-[11px] font-bold text-slate-500 hover:text-red-600 transition-colors cursor-pointer">Unselect All</button>
               </div>
               <span id="badgeMachineSelectionCount" class="text-[10px] font-mono font-bold text-slate-500 px-1.5 py-0.5 rounded bg-slate-100">All</span>
             </div>
@@ -1663,7 +1664,7 @@
 
         <!-- MULTI-SELECT 2: Area / Plant Filter (Select All, Unselect All, Search) -->
         <div class="relative" id="dropdownAreaFilterWrapper">
-          <button type="button" id="btnToggleAreaDropdown" onclick="toggleMultiSelectDropdown('area', event)" class="form-input-modern py-1.5 px-2.5 text-xs w-auto font-semibold flex items-center justify-between gap-2 bg-white hover:bg-slate-50 border border-slate-200 shadow-2xs cursor-pointer select-none">
+          <button type="button" id="btnToggleAreaDropdown" data-on-click="toggleMultiSelectDropdown" data-args="[&quot;area&quot;,&quot;$event&quot;]" class="form-input-modern py-1.5 px-2.5 text-xs w-auto font-semibold flex items-center justify-between gap-2 bg-white hover:bg-slate-50 border border-slate-200 shadow-2xs cursor-pointer select-none">
             <span class="flex items-center gap-1.5 truncate max-w-[140px]">
               <i class="fa-solid fa-building-flag text-[#E60012] text-xs"></i>
               <span id="labelAreaFilter">All Area / Plants</span>
@@ -1672,14 +1673,14 @@
           </button>
           <div id="panelAreaDropdown" class="hidden absolute left-0 top-full mt-1.5 w-64 bg-white rounded-xl shadow-2xl border border-slate-200 z-50 p-3 space-y-2">
             <div class="relative">
-              <input type="text" id="searchAreaInDropdown" oninput="filterAreaListInDropdown()" placeholder="Search area/plant..." class="form-input-modern pl-8 py-1.5 text-xs w-full">
+              <input type="text" id="searchAreaInDropdown" data-on-input="filterAreaListInDropdown" placeholder="Search area/plant..." class="form-input-modern pl-8 py-1.5 text-xs w-full">
               <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
             </div>
             <div class="flex items-center justify-between pt-1 border-b border-slate-100 pb-1.5 text-xs">
               <div class="flex items-center gap-2">
-                <button type="button" onclick="selectAllAreas(true)" class="text-[11px] font-bold text-blue-600 hover:text-blue-800 transition-colors cursor-pointer">Select All</button>
+                <button type="button" data-on-click="selectAllAreas" data-args="[true]" class="text-[11px] font-bold text-blue-600 hover:text-blue-800 transition-colors cursor-pointer">Select All</button>
                 <span class="text-slate-300">|</span>
-                <button type="button" onclick="selectAllAreas(false)" class="text-[11px] font-bold text-slate-500 hover:text-red-600 transition-colors cursor-pointer">Unselect All</button>
+                <button type="button" data-on-click="selectAllAreas" data-args="[false]" class="text-[11px] font-bold text-slate-500 hover:text-red-600 transition-colors cursor-pointer">Unselect All</button>
               </div>
               <span id="badgeAreaSelectionCount" class="text-[10px] font-mono font-bold text-slate-500 px-1.5 py-0.5 rounded bg-slate-100">All</span>
             </div>
@@ -1738,20 +1739,20 @@
         <table class="incident-log-table text-left">
           <thead>
             <tr class="text-[11px] uppercase tracking-wider font-bold">
-              <th class="px-3 py-2.5 font-bold cursor-pointer hover:bg-slate-800 transition-colors" onclick="sortTable('date')" title="Sort by Date (Newest / Oldest)">
+              <th class="px-3 py-2.5 font-bold cursor-pointer hover:bg-slate-800 transition-colors" data-on-click="sortTable" data-arg="date" title="Sort by Date (Newest / Oldest)">
                 Ticket / Date <i id="sortIcon-date" class="fa-solid fa-sort-down text-[10px] ml-1 text-red-400"></i>
               </th>
-              <th class="px-3 py-2.5 font-bold cursor-pointer hover:bg-slate-800 transition-colors" onclick="sortTable('area')" title="Sort by Area / Plant">
+              <th class="px-3 py-2.5 font-bold cursor-pointer hover:bg-slate-800 transition-colors" data-on-click="sortTable" data-arg="area" title="Sort by Area / Plant">
                 Area &amp; Machine <i id="sortIcon-area" class="fa-solid fa-sort text-[10px] ml-1 text-slate-400"></i>
               </th>
-              <th class="px-3 py-2.5 font-bold cursor-pointer hover:bg-slate-800 transition-colors" onclick="sortTable('category')" title="Sort by Category">
+              <th class="px-3 py-2.5 font-bold cursor-pointer hover:bg-slate-800 transition-colors" data-on-click="sortTable" data-arg="category" title="Sort by Category">
                 Type &amp; Category <i id="sortIcon-category" class="fa-solid fa-sort text-[10px] ml-1 text-slate-400"></i>
               </th>
-              <th class="px-3 py-2.5 font-bold cursor-pointer hover:bg-slate-800 transition-colors text-right" onclick="sortTable('totalDowntime')" title="Sort by Total Downtime">
+              <th class="px-3 py-2.5 font-bold cursor-pointer hover:bg-slate-800 transition-colors text-right" data-on-click="sortTable" data-arg="totalDowntime" title="Sort by Total Downtime">
                 Downtime <i id="sortIcon-totalDowntime" class="fa-solid fa-sort text-[10px] ml-1 text-slate-400"></i>
               </th>
               <th class="px-3 py-2.5 font-bold">Issue &amp; Action Plan</th>
-              <th class="px-3 py-2.5 font-bold cursor-pointer hover:bg-slate-800 transition-colors" onclick="sortTable('tech')" title="Sort by Responsible Person">
+              <th class="px-3 py-2.5 font-bold cursor-pointer hover:bg-slate-800 transition-colors" data-on-click="sortTable" data-arg="tech" title="Sort by Responsible Person">
                 Owner &amp; Status <i id="sortIcon-tech" class="fa-solid fa-sort text-[10px] ml-1 text-slate-400"></i>
               </th>
               <th class="sticky-actions-col px-3 py-2.5 font-bold text-right">Actions</th>
@@ -1774,7 +1775,7 @@
           <div class="text-slate-500 font-medium" id="tablePaginationText">Showing 0 entries</div>
           <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
             <span>Rows:</span>
-            <select id="tablePageSizeSelect" onchange="setTablePageSize(this.value)" class="bg-slate-50 border border-slate-200 rounded-md px-2 py-0.5 text-xs font-bold text-slate-700 cursor-pointer">
+            <select id="tablePageSizeSelect" data-on-change="setTablePageSize" data-arg="$value" class="bg-slate-50 border border-slate-200 rounded-md px-2 py-0.5 text-xs font-bold text-slate-700 cursor-pointer">
               <option value="15">15</option>
               <option value="25" selected>25</option>
               <option value="50">50</option>
@@ -1783,11 +1784,11 @@
           </label>
         </div>
         <div class="flex items-center gap-2" id="tablePaginationButtons">
-          <button type="button" id="btnTablePrev" onclick="setTablePage(tableCurrentPage - 1)" class="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 font-bold text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer" disabled>
+          <button type="button" id="btnTablePrev" data-on-click="stepTablePage" data-args="[-1]" class="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 font-bold text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer" disabled>
             <i class="fa-solid fa-chevron-left mr-1 text-[10px]"></i> Previous
           </button>
           <span id="tablePageIndicator" class="px-2.5 py-1 rounded bg-slate-100 font-mono font-bold text-slate-800">Page 1 of 1</span>
-          <button type="button" id="btnTableNext" onclick="setTablePage(tableCurrentPage + 1)" class="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 font-bold text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer" disabled>
+          <button type="button" id="btnTableNext" data-on-click="stepTablePage" data-args="[1]" class="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 font-bold text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer" disabled>
             Next <i class="fa-solid fa-chevron-right ml-1 text-[10px]"></i>
           </button>
         </div>
@@ -1817,7 +1818,7 @@
         </div>
 
         <div class="flex items-center gap-2">
-          <button type="button" onclick="resetMasterSettingsToDefaults()" class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition-all flex items-center gap-1.5" title="Reset all master registry to factory defaults">
+          <button type="button" data-on-click="resetMasterSettingsToDefaults" class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition-all flex items-center gap-1.5" title="Reset all master registry to factory defaults">
             <i class="fa-solid fa-rotate-left text-slate-500"></i>
             <span>Reset Defaults</span>
           </button>
@@ -1826,28 +1827,28 @@
 
       <!-- Settings Sub-Tabs Navigation (All 8 Sub-Tabs Visible Cleanly Without Clipping) -->
       <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2.5">
-        <button type="button" onclick="switchSettingsSubTab('machines')" id="subTabBtn-machines" class="px-3 py-2 rounded-lg text-xs font-bold bg-slate-900 text-white shadow-sm transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer">
+        <button type="button" data-on-click="switchSettingsSubTab" data-arg="machines" id="subTabBtn-machines" class="px-3 py-2 rounded-lg text-xs font-bold bg-slate-900 text-white shadow-sm transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer">
           <i class="fa-solid fa-industry"></i> Machine Codes
         </button>
-        <button type="button" onclick="switchSettingsSubTab('natures')" id="subTabBtn-natures" class="px-3 py-2 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer">
+        <button type="button" data-on-click="switchSettingsSubTab" data-arg="natures" id="subTabBtn-natures" class="px-3 py-2 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer">
           <i class="fa-solid fa-shapes"></i> Nature of Issue
         </button>
-        <button type="button" onclick="switchSettingsSubTab('categories')" id="subTabBtn-categories" class="px-3 py-2 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer">
+        <button type="button" data-on-click="switchSettingsSubTab" data-arg="categories" id="subTabBtn-categories" class="px-3 py-2 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer">
           <i class="fa-solid fa-tags"></i> Categories
         </button>
-        <button type="button" onclick="switchSettingsSubTab('areas')" id="subTabBtn-areas" class="px-3 py-2 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer">
+        <button type="button" data-on-click="switchSettingsSubTab" data-arg="areas" id="subTabBtn-areas" class="px-3 py-2 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer">
           <i class="fa-solid fa-building-flag"></i> Areas / Plants
         </button>
-        <button type="button" onclick="switchSettingsSubTab('responsibilities')" id="subTabBtn-responsibilities" class="px-3 py-2 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer">
+        <button type="button" data-on-click="switchSettingsSubTab" data-arg="responsibilities" id="subTabBtn-responsibilities" class="px-3 py-2 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer">
           <i class="fa-solid fa-users-gear"></i> Responsibilities
         </button>
-        <button type="button" onclick="switchSettingsSubTab('personnel')" id="subTabBtn-personnel" class="px-3 py-2 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer">
+        <button type="button" data-on-click="switchSettingsSubTab" data-arg="personnel" id="subTabBtn-personnel" class="px-3 py-2 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer">
           <i class="fa-solid fa-user-gear"></i> Responsible Person
         </button>
-        <button type="button" onclick="switchSettingsSubTab('users')" id="subTabBtn-users" class="px-3 py-2 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer">
+        <button type="button" data-on-click="switchSettingsSubTab" data-arg="users" id="subTabBtn-users" class="px-3 py-2 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer">
           <i class="fa-solid fa-user-shield"></i> User Accounts
         </button>
-        <button type="button" onclick="switchSettingsSubTab('maintenance')" id="subTabBtn-maintenance" class="px-3 py-2 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer">
+        <button type="button" data-on-click="switchSettingsSubTab" data-arg="maintenance" id="subTabBtn-maintenance" class="px-3 py-2 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer">
           <i class="fa-solid fa-heart-pulse text-emerald-500"></i> Database &amp; Health
         </button>
       </div>
@@ -1863,7 +1864,7 @@
             <span id="machEditModeBadge" class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">ADD NEW</span>
           </div>
 
-          <form id="formAddMachine" onsubmit="handleSaveMachineMaster(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end">
+          <form id="formAddMachine" data-on-submit="handleSaveMachineMaster" data-arg="$event" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end">
             <input type="hidden" id="machMasterEditingCode" value="">
             <div>
               <label class="form-label-modern" for="machMasterCode">Machine Code <span class="required-star">*</span></label>
@@ -1893,7 +1894,7 @@
                 <button type="submit" id="btnSaveMachMaster" class="btn-yoko-red px-4 py-2 text-xs font-bold whitespace-nowrap">
                   <i class="fa-solid fa-plus mr-1"></i> Add
                 </button>
-                <button type="button" id="btnCancelMachEdit" onclick="cancelMachineEdit()" class="hidden px-2.5 py-2 text-xs font-bold rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200">
+                <button type="button" id="btnCancelMachEdit" data-on-click="cancelMachineEdit" class="hidden px-2.5 py-2 text-xs font-bold rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200">
                   Cancel
                 </button>
               </div>
@@ -1909,14 +1910,14 @@
                 <i class="fa-solid fa-list-check text-slate-700"></i> Active Plant Machinery Registry
               </h4>
               <span id="machMasterCountBadge" class="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-900 text-white font-mono">312 Machines</span>
-              <button type="button" onclick="document.getElementById('inputMachineMasterExcel').click()" class="ml-2 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 shadow-sm transition-all cursor-pointer" title="Import / Update machines from MAchine master.xlsx">
+              <button type="button" data-on-click="$triggerClick" data-arg="inputMachineMasterExcel" class="ml-2 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 shadow-sm transition-all cursor-pointer" title="Import / Update machines from MAchine master.xlsx">
                 <i class="fa-solid fa-file-excel"></i>
                 <span>Sync from Excel (.xlsx)</span>
               </button>
-              <input type="file" id="inputMachineMasterExcel" accept=".xlsx,.xls" class="hidden" onchange="handleMachineMasterExcelUpload(event)">
+              <input type="file" id="inputMachineMasterExcel" accept=".xlsx,.xls" class="hidden" data-on-change="handleMachineMasterExcelUpload" data-arg="$event">
             </div>
             <div class="relative w-full sm:w-64">
-              <input type="text" id="machMasterSearch" oninput="renderMasterMachinesTable()" placeholder="Search code, name, process, area..." class="form-input-modern pl-8 py-1.5 text-xs">
+              <input type="text" id="machMasterSearch" data-on-input="renderMasterMachinesTable" placeholder="Search code, name, process, area..." class="form-input-modern pl-8 py-1.5 text-xs">
               <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
             </div>
           </div>
@@ -1950,7 +1951,7 @@
             </h4>
             <span id="natureEditModeBadge" class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">ADD NEW</span>
           </div>
-          <form id="formAddNature" onsubmit="handleSaveNatureMaster(event)" class="flex flex-col sm:flex-row items-end gap-3 max-w-xl">
+          <form id="formAddNature" data-on-submit="handleSaveNatureMaster" data-arg="$event" class="flex flex-col sm:flex-row items-end gap-3 max-w-xl">
             <input type="hidden" id="natureMasterEditingName" value="">
             <div class="flex-1 w-full">
               <label class="form-label-modern" for="natureMasterNewName">Nature of Issue Name <span class="required-star">*</span></label>
@@ -1960,7 +1961,7 @@
               <button type="submit" id="btnSaveNatureMaster" class="btn-yoko-red px-5 py-2 text-xs font-bold whitespace-nowrap">
                 <i class="fa-solid fa-plus mr-1"></i> Add Nature
               </button>
-              <button type="button" id="btnCancelNatureEdit" onclick="cancelNatureEdit()" class="hidden px-3 py-2 text-xs font-bold rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200">
+              <button type="button" id="btnCancelNatureEdit" data-on-click="cancelNatureEdit" class="hidden px-3 py-2 text-xs font-bold rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200">
                 Cancel
               </button>
             </div>
@@ -1989,7 +1990,7 @@
             </h4>
             <span id="catEditModeBadge" class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">ADD NEW</span>
           </div>
-          <form id="formAddCategory" onsubmit="handleSaveCategoryMaster(event)" class="flex flex-col sm:flex-row items-end gap-3 max-w-xl">
+          <form id="formAddCategory" data-on-submit="handleSaveCategoryMaster" data-arg="$event" class="flex flex-col sm:flex-row items-end gap-3 max-w-xl">
             <input type="hidden" id="catMasterEditingName" value="">
             <div class="flex-1 w-full">
               <label class="form-label-modern" for="catMasterNewName">Category Name <span class="required-star">*</span></label>
@@ -1999,7 +2000,7 @@
               <button type="submit" id="btnSaveCatMaster" class="btn-yoko-red px-5 py-2 text-xs font-bold whitespace-nowrap">
                 <i class="fa-solid fa-plus mr-1"></i> Add Category
               </button>
-              <button type="button" id="btnCancelCatEdit" onclick="cancelCategoryEdit()" class="hidden px-3 py-2 text-xs font-bold rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200">
+              <button type="button" id="btnCancelCatEdit" data-on-click="cancelCategoryEdit" class="hidden px-3 py-2 text-xs font-bold rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200">
                 Cancel
               </button>
             </div>
@@ -2028,7 +2029,7 @@
             </h4>
             <span id="areaEditModeBadge" class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">ADD NEW</span>
           </div>
-          <form id="formAddArea" onsubmit="handleSaveAreaMaster(event)" class="flex flex-col sm:flex-row items-end gap-3 max-w-xl">
+          <form id="formAddArea" data-on-submit="handleSaveAreaMaster" data-arg="$event" class="flex flex-col sm:flex-row items-end gap-3 max-w-xl">
             <input type="hidden" id="areaMasterEditingName" value="">
             <div class="flex-1 w-full">
               <label class="form-label-modern" for="areaMasterNewName">Area / Plant Unit Name <span class="required-star">*</span></label>
@@ -2038,7 +2039,7 @@
               <button type="submit" id="btnSaveAreaMaster" class="btn-yoko-red px-5 py-2 text-xs font-bold whitespace-nowrap">
                 <i class="fa-solid fa-plus mr-1"></i> Add Area / Plant
               </button>
-              <button type="button" id="btnCancelAreaEdit" onclick="cancelAreaEdit()" class="hidden px-3 py-2 text-xs font-bold rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200">
+              <button type="button" id="btnCancelAreaEdit" data-on-click="cancelAreaEdit" class="hidden px-3 py-2 text-xs font-bold rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200">
                 Cancel
               </button>
             </div>
@@ -2067,7 +2068,7 @@
             </h4>
             <span id="respEditModeBadge" class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">ADD NEW</span>
           </div>
-          <form id="formAddResp" onsubmit="handleSaveRespMaster(event)" class="flex flex-col sm:flex-row items-end gap-3 max-w-xl">
+          <form id="formAddResp" data-on-submit="handleSaveRespMaster" data-arg="$event" class="flex flex-col sm:flex-row items-end gap-3 max-w-xl">
             <input type="hidden" id="respMasterEditingName" value="">
             <div class="flex-1 w-full">
               <label class="form-label-modern" for="respMasterNewName">Responsibility Group Name <span class="required-star">*</span></label>
@@ -2077,7 +2078,7 @@
               <button type="submit" id="btnSaveRespMaster" class="btn-yoko-red px-5 py-2 text-xs font-bold whitespace-nowrap">
                 <i class="fa-solid fa-plus mr-1"></i> Add Responsibility
               </button>
-              <button type="button" id="btnCancelRespEdit" onclick="cancelResponsibilityEdit()" class="hidden px-3 py-2 text-xs font-bold rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200">
+              <button type="button" id="btnCancelRespEdit" data-on-click="cancelResponsibilityEdit" class="hidden px-3 py-2 text-xs font-bold rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200">
                 Cancel
               </button>
             </div>
@@ -2106,7 +2107,7 @@
             </h4>
             <span id="personnelEditModeBadge" class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">ADD NEW</span>
           </div>
-          <form id="formAddPersonnel" onsubmit="handleSavePersonnelMaster(event)" class="flex flex-col sm:flex-row items-end gap-3 max-w-xl">
+          <form id="formAddPersonnel" data-on-submit="handleSavePersonnelMaster" data-arg="$event" class="flex flex-col sm:flex-row items-end gap-3 max-w-xl">
             <input type="hidden" id="personnelMasterEditingName" value="">
             <div class="flex-1 w-full">
               <label class="form-label-modern" for="personnelMasterNewName">Responsible Person Name <span class="required-star">*</span></label>
@@ -2116,7 +2117,7 @@
               <button type="submit" id="btnSavePersonnelMaster" class="btn-yoko-red px-5 py-2 text-xs font-bold whitespace-nowrap">
                 <i class="fa-solid fa-plus mr-1"></i> Add Person
               </button>
-              <button type="button" id="btnCancelPersonnelEdit" onclick="cancelPersonnelEdit()" class="hidden px-3 py-2 text-xs font-bold rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200">
+              <button type="button" id="btnCancelPersonnelEdit" data-on-click="cancelPersonnelEdit" class="hidden px-3 py-2 text-xs font-bold rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200">
                 Cancel
               </button>
             </div>
@@ -2157,7 +2158,7 @@
                 <span class="px-2 py-0.5 rounded text-[10px] font-black bg-red-100 text-red-700 font-mono">ADMIN</span>
               </div>
 
-              <form id="formUserAdmin" onsubmit="handleUpdateUserAccount(event, 'admin')" class="space-y-3">
+              <form id="formUserAdmin" data-on-submit="handleUpdateUserAccount" data-args="[&quot;$event&quot;,&quot;admin&quot;]" class="space-y-3">
                 <div>
                   <label class="form-label-modern" for="userAdminDisplayName">Display Name</label>
                   <input type="text" id="userAdminDisplayName" value="Plant IT Admin" required class="form-input-modern text-xs font-semibold">
@@ -2174,7 +2175,7 @@
                   <label class="form-label-modern" for="userAdminNewPass">New Password</label>
                   <div class="relative">
                     <input type="password" id="userAdminNewPass" placeholder="Leave blank to keep current" minlength="4" class="form-input-modern text-xs pr-8 font-mono">
-                    <button type="button" onclick="toggleUserCardPassVisibility('userAdminNewPass', 'iconPassAdmin')" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                    <button type="button" data-on-click="toggleUserCardPassVisibility" data-args="[&quot;userAdminNewPass&quot;,&quot;iconPassAdmin&quot;]" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
                       <i id="iconPassAdmin" class="fa-solid fa-eye text-xs"></i>
                     </button>
                   </div>
@@ -2213,7 +2214,7 @@
                 <span class="px-2 py-0.5 rounded text-[10px] font-black bg-blue-100 text-blue-700 font-mono">SUPERVISOR</span>
               </div>
 
-              <form id="formUserSupervisor" onsubmit="handleUpdateUserAccount(event, 'supervisor')" class="space-y-3">
+              <form id="formUserSupervisor" data-on-submit="handleUpdateUserAccount" data-args="[&quot;$event&quot;,&quot;supervisor&quot;]" class="space-y-3">
                 <div>
                   <label class="form-label-modern" for="userSupervisorDisplayName">Display Name</label>
                   <input type="text" id="userSupervisorDisplayName" value="Production Supervisor" required class="form-input-modern text-xs font-semibold">
@@ -2230,7 +2231,7 @@
                   <label class="form-label-modern" for="userSupervisorNewPass">New Password</label>
                   <div class="relative">
                     <input type="password" id="userSupervisorNewPass" placeholder="Leave blank to keep current" minlength="4" class="form-input-modern text-xs pr-8 font-mono">
-                    <button type="button" onclick="toggleUserCardPassVisibility('userSupervisorNewPass', 'iconPassSupervisor')" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                    <button type="button" data-on-click="toggleUserCardPassVisibility" data-args="[&quot;userSupervisorNewPass&quot;,&quot;iconPassSupervisor&quot;]" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
                       <i id="iconPassSupervisor" class="fa-solid fa-eye text-xs"></i>
                     </button>
                   </div>
@@ -2269,7 +2270,7 @@
                 <span class="px-2 py-0.5 rounded text-[10px] font-black bg-emerald-100 text-emerald-700 font-mono">OPERATOR</span>
               </div>
 
-              <form id="formUserOperator" onsubmit="handleUpdateUserAccount(event, 'operator')" class="space-y-3">
+              <form id="formUserOperator" data-on-submit="handleUpdateUserAccount" data-args="[&quot;$event&quot;,&quot;operator&quot;]" class="space-y-3">
                 <div>
                   <label class="form-label-modern" for="userOperatorDisplayName">Display Name</label>
                   <input type="text" id="userOperatorDisplayName" value="Plant Operator" required class="form-input-modern text-xs font-semibold">
@@ -2286,7 +2287,7 @@
                   <label class="form-label-modern" for="userOperatorNewPass">New Password</label>
                   <div class="relative">
                     <input type="password" id="userOperatorNewPass" placeholder="Leave blank to keep current" minlength="4" class="form-input-modern text-xs pr-8 font-mono">
-                    <button type="button" onclick="toggleUserCardPassVisibility('userOperatorNewPass', 'iconPassOperator')" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                    <button type="button" data-on-click="toggleUserCardPassVisibility" data-args="[&quot;userOperatorNewPass&quot;,&quot;iconPassOperator&quot;]" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
                       <i id="iconPassOperator" class="fa-solid fa-eye text-xs"></i>
                     </button>
                   </div>
@@ -2336,11 +2337,11 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-              <button type="button" id="btnRunDbHealthCheck" onclick="renderDatabaseHealthPanel(true)" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white inline-flex items-center gap-1.5 shadow-xs transition-all cursor-pointer active:scale-95">
+              <button type="button" id="btnRunDbHealthCheck" data-on-click="renderDatabaseHealthPanel" data-args="[true]" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white inline-flex items-center gap-1.5 shadow-xs transition-all cursor-pointer active:scale-95">
                 <i class="fa-solid fa-stethoscope"></i>
                 <span>Run Health Check</span>
               </button>
-              <button type="button" id="btnForceCloudSync" onclick="forceCloudSyncFromSettings()" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white inline-flex items-center gap-1.5 shadow-xs transition-all cursor-pointer active:scale-95">
+              <button type="button" id="btnForceCloudSync" data-on-click="forceCloudSyncFromSettings" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white inline-flex items-center gap-1.5 shadow-xs transition-all cursor-pointer active:scale-95">
                 <i class="fa-solid fa-cloud-arrow-up"></i>
                 <span>Sync Cloud Now</span>
               </button>
@@ -2415,7 +2416,7 @@
               </div>
             </div>
             <div class="pt-2">
-              <button type="button" onclick="clearAllIncidentLogs()" class="w-full px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition-all active:scale-98 cursor-pointer">
+              <button type="button" data-on-click="clearAllIncidentLogs" class="w-full px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition-all active:scale-98 cursor-pointer">
                 <i class="fa-solid fa-broom"></i>
                 <span>Empty All Incident Logs Now</span>
               </button>
@@ -2443,7 +2444,7 @@
               </div>
             </div>
             <div class="pt-2">
-              <button type="button" onclick="openImportDowntimeModal()" class="w-full px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition-all active:scale-98 cursor-pointer">
+              <button type="button" data-on-click="openImportDowntimeModal" class="w-full px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition-all active:scale-98 cursor-pointer">
                 <i class="fa-solid fa-file-import"></i>
                 <span>Open Excel Importer</span>
               </button>
@@ -2462,10 +2463,10 @@
   <!-- =========================================================================
        MODAL: FULL RECORD DETAILS VIEWER (UI-06: Accessible Dialog)
        ========================================================================= -->
-  <div id="detailsModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="detailsModalTitle" onclick="closeDetailsModal()">
-    <div class="bg-white rounded-2xl shadow-2xl max-w-xl w-full max-h-[88vh] flex flex-col p-5 sm:p-6 relative border-t-4 border-[#E60012] animate-scale-up" onclick="event.stopPropagation()">
+  <div id="detailsModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="detailsModalTitle" data-on-click="closeDetailsModal">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-xl w-full max-h-[88vh] flex flex-col p-5 sm:p-6 relative border-t-4 border-[#E60012] animate-scale-up" data-stop-propagation="true">
       
-      <button type="button" onclick="closeDetailsModal()" class="absolute right-4 top-4 text-slate-400 hover:text-slate-800 p-2 rounded-lg cursor-pointer" aria-label="Close dialog">
+      <button type="button" data-on-click="closeDetailsModal" class="absolute right-4 top-4 text-slate-400 hover:text-slate-800 p-2 rounded-lg cursor-pointer" aria-label="Close dialog">
         <i class="fa-solid fa-xmark text-lg"></i>
       </button>
 
@@ -2481,7 +2482,7 @@
         <div id="detailsModalActions" class="flex flex-wrap items-center gap-2">
           <!-- Admin quick Edit / Toggle / Delete buttons injected via JS -->
         </div>
-        <button type="button" onclick="closeDetailsModal()" class="btn-yoko-black text-xs py-2 px-5 ml-auto cursor-pointer">
+        <button type="button" data-on-click="closeDetailsModal" class="btn-yoko-black text-xs py-2 px-5 ml-auto cursor-pointer">
           Close
         </button>
       </div>
@@ -2492,8 +2493,8 @@
   <!-- =========================================================================
        MODAL: SAFE IN-APP DELETE RECORD CONFIRMATION (CHROME & EDGE FRIENDLY)
        ========================================================================= -->
-  <div id="deleteRecordModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="deleteRecordModalTitle" onclick="closeDeleteRecordModal()">
-    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 relative border-t-4 border-rose-600 animate-scale-up" onclick="event.stopPropagation()">
+  <div id="deleteRecordModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="deleteRecordModalTitle" data-on-click="closeDeleteRecordModal">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 relative border-t-4 border-rose-600 animate-scale-up" data-stop-propagation="true">
       <div class="flex items-start gap-3.5">
         <div class="w-11 h-11 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
           <i class="fa-solid fa-trash-can text-lg"></i>
@@ -2505,10 +2506,10 @@
         </div>
       </div>
       <div class="mt-5 flex items-center justify-end gap-2">
-        <button type="button" onclick="closeDeleteRecordModal()" class="px-4 py-2 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer transition-colors">
+        <button type="button" data-on-click="closeDeleteRecordModal" class="px-4 py-2 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer transition-colors">
           Cancel
         </button>
-        <button type="button" id="btnConfirmDeleteRecord" onclick="confirmDeleteRecordAction()" class="px-4 py-2 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-sm cursor-pointer inline-flex items-center gap-1.5 transition-colors">
+        <button type="button" id="btnConfirmDeleteRecord" data-on-click="confirmDeleteRecordAction" class="px-4 py-2 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-sm cursor-pointer inline-flex items-center gap-1.5 transition-colors">
           <i class="fa-solid fa-trash-can text-[11px]"></i> Yes, Delete Record
         </button>
       </div>
@@ -2532,7 +2533,7 @@
             
           </div>
         </div>
-        <button type="button" onclick="closeDateExportModal()" class="text-slate-400 hover:text-white transition-colors p-1 text-base" title="Close modal">
+        <button type="button" data-on-click="closeDateExportModal" class="text-slate-400 hover:text-white transition-colors p-1 text-base" title="Close modal">
           <i class="fa-solid fa-xmark"></i>
         </button>
       </div>
@@ -2544,10 +2545,10 @@
         <div>
           <label class="form-label-modern mb-2">Select Export Scope</label>
           <div class="grid grid-cols-2 gap-2">
-            <button type="button" id="btnExportModeMonth" onclick="setExportModalMode('month')" class="py-2.5 px-3 rounded-xl text-xs font-black bg-slate-900 text-white border border-slate-900 transition-all flex items-center justify-center gap-2 shadow-xs cursor-pointer">
+            <button type="button" id="btnExportModeMonth" data-on-click="setExportModalMode" data-arg="month" class="py-2.5 px-3 rounded-xl text-xs font-black bg-slate-900 text-white border border-slate-900 transition-all flex items-center justify-center gap-2 shadow-xs cursor-pointer">
               <i class="fa-regular fa-calendar text-xs"></i> By Month
             </button>
-            <button type="button" id="btnExportModeCustom" onclick="setExportModalMode('custom')" class="py-2.5 px-3 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200 transition-all flex items-center justify-center gap-2 cursor-pointer">
+            <button type="button" id="btnExportModeCustom" data-on-click="setExportModalMode" data-arg="custom" class="py-2.5 px-3 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200 transition-all flex items-center justify-center gap-2 cursor-pointer">
               <i class="fa-solid fa-calendar-day text-xs"></i> Custom Date Range
             </button>
           </div>
@@ -2556,7 +2557,7 @@
         <!-- Mode 1: Month Dropdown -->
         <div id="exportModalMonthSection" class="space-y-1.5">
           <label class="form-label-modern" for="exportModalMonthSelect">Choose Month <span class="required-star">*</span></label>
-          <select id="exportModalMonthSelect" onchange="updateExportModalPreview()" class="form-input-modern font-bold text-slate-800 text-xs">
+          <select id="exportModalMonthSelect" data-on-change="updateExportModalPreview" class="form-input-modern font-bold text-slate-800 text-xs">
             <!-- Dynamically populated -->
           </select>
         </div>
@@ -2566,11 +2567,11 @@
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="form-label-modern" for="exportModalStartDate">From Date <span class="required-star">*</span></label>
-              <input type="date" id="exportModalStartDate" onchange="updateExportModalPreview()" class="form-input-modern text-xs font-bold text-slate-800">
+              <input type="date" id="exportModalStartDate" data-on-change="updateExportModalPreview" class="form-input-modern text-xs font-bold text-slate-800">
             </div>
             <div>
               <label class="form-label-modern" for="exportModalEndDate">To Date <span class="required-star">*</span></label>
-              <input type="date" id="exportModalEndDate" onchange="updateExportModalPreview()" class="form-input-modern text-xs font-bold text-slate-800">
+              <input type="date" id="exportModalEndDate" data-on-change="updateExportModalPreview" class="form-input-modern text-xs font-bold text-slate-800">
             </div>
           </div>
         </div>
@@ -2615,14 +2616,14 @@
 
       <!-- Modal Footer Action Buttons -->
       <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
-        <button type="button" onclick="closeDateExportModal()" class="px-3.5 py-2 text-xs font-bold text-slate-500 hover:text-slate-800 transition-colors cursor-pointer">
+        <button type="button" data-on-click="closeDateExportModal" class="px-3.5 py-2 text-xs font-bold text-slate-500 hover:text-slate-800 transition-colors cursor-pointer">
           Cancel
         </button>
         <div class="flex items-center gap-2">
-          <button type="button" onclick="executeExportFromModal('csv')" class="px-3.5 py-2 text-xs font-bold rounded-xl bg-blue-600 hover:bg-blue-700 text-white flex items-center gap-1.5 shadow-sm transition-all border border-blue-700 active:scale-95 cursor-pointer">
+          <button type="button" data-on-click="executeExportFromModal" data-arg="csv" class="px-3.5 py-2 text-xs font-bold rounded-xl bg-blue-600 hover:bg-blue-700 text-white flex items-center gap-1.5 shadow-sm transition-all border border-blue-700 active:scale-95 cursor-pointer">
             <i class="fa-solid fa-file-csv"></i> Download CSV
           </button>
-          <button type="button" onclick="executeExportFromModal('excel')" class="px-4 py-2 text-xs font-black rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 shadow-sm transition-all border border-emerald-700 active:scale-95 cursor-pointer" title="Export Excel (.xlsx) with Executive Dashboard (Sheet 1), Incident Logs & Uptime Matrix">
+          <button type="button" data-on-click="executeExportFromModal" data-arg="excel" class="px-4 py-2 text-xs font-black rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 shadow-sm transition-all border border-emerald-700 active:scale-95 cursor-pointer" title="Export Excel (.xlsx) with Executive Dashboard (Sheet 1), Incident Logs & Uptime Matrix">
             <i class="fa-solid fa-file-excel"></i> Download Excel (.xlsx)
           </button>
         </div>
@@ -2648,7 +2649,7 @@
             <p class="text-[11px] text-slate-400">Map & import plant downtime incident logs from .xlsx</p>
           </div>
         </div>
-        <button type="button" onclick="closeImportDowntimeModal()" class="text-slate-400 hover:text-white transition-colors p-1 text-base cursor-pointer" title="Close modal">
+        <button type="button" data-on-click="closeImportDowntimeModal" class="text-slate-400 hover:text-white transition-colors p-1 text-base cursor-pointer" title="Close modal">
           <i class="fa-solid fa-xmark"></i>
         </button>
       </div>
@@ -2657,8 +2658,8 @@
       <div class="p-6 space-y-5 overflow-y-auto flex-1">
         
         <!-- Drag & Drop Zone + File Selector -->
-        <div id="dropZoneDowntimeExcel" ondragover="handleDowntimeDragOver(event)" ondragleave="handleDowntimeDragLeave(event)" ondrop="handleDowntimeFileDrop(event)" class="border-2 border-dashed border-slate-300 hover:border-violet-500 rounded-2xl p-6 text-center bg-slate-50 hover:bg-violet-50/40 transition-all cursor-pointer" onclick="document.getElementById('inputDowntimeExcelFile').click()">
-          <input type="file" id="inputDowntimeExcelFile" accept=".xlsx,.xls" class="hidden" onchange="handleDowntimeFileSelect(event)">
+        <div id="dropZoneDowntimeExcel" ondragover="handleDowntimeDragOver(event)" ondragleave="handleDowntimeDragLeave(event)" ondrop="handleDowntimeFileDrop(event)" class="border-2 border-dashed border-slate-300 hover:border-violet-500 rounded-2xl p-6 text-center bg-slate-50 hover:bg-violet-50/40 transition-all cursor-pointer" data-on-click="$triggerClick" data-arg="inputDowntimeExcelFile">
+          <input type="file" id="inputDowntimeExcelFile" accept=".xlsx,.xls" class="hidden" data-on-change="handleDowntimeFileSelect" data-arg="$event">
           <div class="w-12 h-12 rounded-2xl bg-violet-100 text-violet-600 flex items-center justify-center mx-auto mb-3 text-xl">
             <i class="fa-solid fa-cloud-arrow-up"></i>
           </div>
@@ -2701,14 +2702,14 @@
           <label class="form-label-modern mb-1 block">Import Mode Option:</label>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
             <label class="flex items-center gap-2 p-2.5 rounded-lg border border-emerald-200 bg-emerald-50/50 hover:bg-emerald-50 cursor-pointer">
-              <input type="radio" id="importModeAppend" name="importModeRadio" value="append" checked onchange="handleImportModeChange()" class="text-emerald-600 focus:ring-emerald-500">
+              <input type="radio" id="importModeAppend" name="importModeRadio" value="append" checked data-on-change="handleImportModeChange" class="text-emerald-600 focus:ring-emerald-500">
               <div>
                 <span class="font-bold text-slate-800 block">Append to Existing Logs (Recommended)</span>
                 <span class="text-[10px] text-slate-500">Safely add imported incidents without erasing historical logs</span>
               </div>
             </label>
             <label class="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 cursor-pointer">
-              <input type="radio" id="importModeReplace" name="importModeRadio" value="replace" onchange="handleImportModeChange()" class="text-[#E60012] focus:ring-red-500">
+              <input type="radio" id="importModeReplace" name="importModeRadio" value="replace" data-on-change="handleImportModeChange" class="text-[#E60012] focus:ring-red-500">
               <div>
                 <span class="font-bold text-slate-800 block">Replace Existing Logs (Admin Only)</span>
                 <span class="text-[10px] text-slate-500">Overwrite entire database with these imported records</span>
@@ -2758,10 +2759,10 @@
 
       <!-- Modal Footer -->
       <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 flex-shrink-0">
-        <button type="button" onclick="closeImportDowntimeModal()" class="px-4 py-2 text-xs font-bold text-slate-500 hover:text-slate-800 transition-colors cursor-pointer">
+        <button type="button" data-on-click="closeImportDowntimeModal" class="px-4 py-2 text-xs font-bold text-slate-500 hover:text-slate-800 transition-colors cursor-pointer">
           Cancel
         </button>
-        <button type="button" id="btnConfirmDowntimeImport" onclick="confirmDowntimeImport()" disabled class="px-5 py-2 text-xs font-black rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center gap-1.5 shadow-sm transition-all active:scale-95 cursor-pointer">
+        <button type="button" id="btnConfirmDowntimeImport" data-on-click="confirmDowntimeImport" disabled class="px-5 py-2 text-xs font-black rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center gap-1.5 shadow-sm transition-all active:scale-95 cursor-pointer">
           <i class="fa-solid fa-check"></i>
           <span>Confirm & Import Records</span>
         </button>
@@ -2774,7 +2775,7 @@
        MODAL: DESTRUCTIVE ACTION VERIFICATION (SEC-07: Admin Only + CONFIRM RESET)
        ========================================================================= -->
   <div id="confirmResetModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs hidden flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="confirmResetTitle">
-    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 border-t-4 border-rose-600 animate-scale-up" onclick="event.stopPropagation()">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 border-t-4 border-rose-600 animate-scale-up" data-stop-propagation="true">
       <div class="flex items-center gap-3 mb-4">
         <div class="w-12 h-12 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600 text-xl shrink-0">
           <i class="fa-solid fa-triangle-exclamation"></i>
@@ -2795,15 +2796,15 @@
         <label for="confirmResetInput" class="block text-xs font-bold text-slate-700">
           Type <span class="font-mono bg-slate-100 text-rose-600 px-1.5 py-0.5 rounded border border-slate-200 select-all font-bold">CONFIRM RESET</span> to proceed:
         </label>
-        <input type="text" id="confirmResetInput" placeholder="CONFIRM RESET" autocomplete="off" class="form-input-modern text-xs font-mono font-bold tracking-wider" oninput="handleConfirmResetInputChanged()" onkeydown="if(event.key==='Enter'&&!document.getElementById('btnExecuteDestructiveAction').disabled){executeDestructiveActionConfirmed();}">
+        <input type="text" id="confirmResetInput" placeholder="CONFIRM RESET" autocomplete="off" class="form-input-modern text-xs font-mono font-bold tracking-wider" data-on-input="handleConfirmResetInputChanged" data-on-keydown-enter="$confirmDestructiveEnter">
         <p id="confirmResetError" class="text-[11px] font-bold text-rose-600 hidden">Confirmation phrase does not match.</p>
       </div>
 
       <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-        <button type="button" onclick="closeConfirmResetModal()" class="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-800 transition-colors">
+        <button type="button" data-on-click="closeConfirmResetModal" class="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-800 transition-colors">
           Cancel
         </button>
-        <button type="button" id="btnExecuteDestructiveAction" disabled onclick="executeDestructiveActionConfirmed()" class="px-5 py-2 text-xs font-black rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center gap-1.5 shadow-sm transition-all active:scale-95">
+        <button type="button" id="btnExecuteDestructiveAction" disabled data-on-click="executeDestructiveActionConfirmed" class="px-5 py-2 text-xs font-black rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center gap-1.5 shadow-sm transition-all active:scale-95">
           <i class="fa-solid fa-trash-can"></i>
           <span id="confirmResetBtnLabel">Execute Reset</span>
         </button>
@@ -2814,8 +2815,8 @@
   <!-- =========================================================================
        GLOBAL COMMAND PALETTE MODAL (CTRL+K / CMD+K)
        ========================================================================= -->
-  <div id="cmdPaletteBackdrop" class="cmd-palette-backdrop hidden" onclick="closeCommandPalette()">
-    <div class="cmd-palette-modal mx-4 w-full max-w-xl animate-scale-up" onclick="event.stopPropagation()">
+  <div id="cmdPaletteBackdrop" class="cmd-palette-backdrop hidden" data-on-click="closeCommandPalette">
+    <div class="cmd-palette-modal mx-4 w-full max-w-xl animate-scale-up" data-stop-propagation="true">
       <!-- Search Input Header -->
       <div class="p-4 border-b border-slate-100 flex items-center gap-3 bg-white">
         <i class="fa-solid fa-magnifying-glass text-slate-400 text-sm"></i>
@@ -2868,10 +2869,10 @@
     </div>
   </footer>
 
-  <!-- Application Logic -->
-  <script defer src="app.js?v=7.4"></script>
-  <!-- Enterprise Observability & Advanced Visualizations Engine -->
-  <script defer src="observability-dashboard.js?v=1.0"></script>
+  <!-- Application Logic (Minified via esbuild) -->
+  <script defer src="dist/app.min.js?v=7.5"></script>
+  <!-- Enterprise Observability & Advanced Visualizations Engine (Minified via esbuild) -->
+  <script defer src="dist/observability-dashboard.min.js?v=1.1"></script>
 
 </body>
 </html>

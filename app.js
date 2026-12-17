@@ -368,6 +368,7 @@ window.downtimeRecords = downtimeRecords;
 let technicians = [...DEFAULT_TECHNICIANS];
 window.technicians = technicians;
 let editingRecordId = null;
+let editingRecordUpdatedAt = null;
 let activeTab = localStorage.getItem('YOKOHAMA_ACTIVE_TAB') || 'all'; // 'all' | 'kpi' | 'logs' | 'entry'
 let currentDashboardMonth = 'ALL'; // 'ALL' | 'YYYY-MM'
 let dashboardDateFilter = {
@@ -827,6 +828,13 @@ if (typeof window !== "undefined") {
 
   window.addEventListener("yokohama:incident-rejected", (evt) => {
     const detail = (evt && evt.detail) || {};
+    if (detail.conflict) {
+      showToast(detail.error || "Conflict detected: this record was modified by another user. Refreshing latest data.", "warning");
+      if (typeof fetchAuthenticatedCloudData === "function" && typeof getCurrentUser === "function" && getCurrentUser()) {
+        fetchAuthenticatedCloudData(getCurrentUser());
+      }
+      return;
+    }
     if (detail.id) {
       const prevLen = downtimeRecords.length;
       downtimeRecords = downtimeRecords.filter(r => r.id !== detail.id);
@@ -1372,7 +1380,7 @@ function updateAuthUI(currentUser) {
             <i class="fa-solid ${c.icon} text-[10px]"></i>
             <span class="font-mono">${escapeHtml(currentUser.role)}</span>
           </div>
-          <button onclick="handleUserLogout()" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors flex items-center gap-1" title="Sign out of current session">
+          <button type="button" data-on-click="handleUserLogout" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors flex items-center gap-1" title="Sign out of current session">
             <i class="fa-solid fa-arrow-right-from-bracket text-red-400"></i>
             <span>Sign Out</span>
           </button>
@@ -1557,10 +1565,10 @@ window.renderMasterMachinesTable = function() {
         <td class="px-3 py-2 font-medium text-slate-600">${escapeHtml(m.area || '')}</td>
         <td class="px-3 py-2">${critBadge}</td>
         <td class="px-3 py-2 text-right whitespace-nowrap">
-          <button type="button" onclick="editMachineMaster(${jsArg(m.code)})" class="px-2 py-1 rounded text-[11px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 mr-1 border border-blue-200 transition-colors">
+          <button type="button" data-on-click="editMachineMaster" data-arg="${escapeHtml(m.code)}" class="px-2 py-1 rounded text-[11px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 mr-1 border border-blue-200 transition-colors">
             <i class="fa-solid fa-pencil"></i> Edit
           </button>
-          <button type="button" onclick="deleteMachineMaster(${jsArg(m.code)})" class="px-2 py-1 rounded text-[11px] font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 transition-colors">
+          <button type="button" data-on-click="deleteMachineMaster" data-arg="${escapeHtml(m.code)}" class="px-2 py-1 rounded text-[11px] font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 transition-colors">
             <i class="fa-solid fa-trash-can"></i>
           </button>
         </td>
@@ -1816,10 +1824,10 @@ window.renderMasterNaturesGrid = function() {
           <span class="font-black text-xs text-slate-800 tracking-wide font-mono truncate" title="${escapeHtml(nat)}">${escapeHtml(nat)}</span>
         </div>
         <div class="flex items-center gap-1">
-          <button type="button" onclick="editNatureMaster(${jsArg(nat)})" class="p-1.5 text-slate-400 hover:text-blue-600 rounded transition-colors" title="Edit Nature name">
+          <button type="button" data-on-click="editNatureMaster" data-arg="${escapeHtml(nat)}" class="p-1.5 text-slate-400 hover:text-blue-600 rounded transition-colors" title="Edit Nature name">
             <i class="fa-solid fa-pencil text-xs"></i>
           </button>
-          <button type="button" onclick="deleteNatureMaster(${jsArg(nat)})" class="p-1.5 text-slate-400 hover:text-red-600 rounded transition-colors" title="Delete Nature">
+          <button type="button" data-on-click="deleteNatureMaster" data-arg="${escapeHtml(nat)}" class="p-1.5 text-slate-400 hover:text-red-600 rounded transition-colors" title="Delete Nature">
             <i class="fa-solid fa-trash-can text-xs"></i>
           </button>
         </div>
@@ -1947,10 +1955,10 @@ window.renderMasterCategoriesGrid = function() {
           <span class="font-bold text-xs text-slate-800 truncate" title="${escapeHtml(cat)}">${escapeHtml(cat)}</span>
         </div>
         <div class="flex items-center gap-1">
-          <button type="button" onclick="editCategoryMaster(${jsArg(cat)})" class="p-1.5 text-slate-400 hover:text-blue-600 rounded transition-colors" title="Edit category name">
+          <button type="button" data-on-click="editCategoryMaster" data-arg="${escapeHtml(cat)}" class="p-1.5 text-slate-400 hover:text-blue-600 rounded transition-colors" title="Edit category name">
             <i class="fa-solid fa-pencil text-xs"></i>
           </button>
-          <button type="button" onclick="deleteCategoryMaster(${jsArg(cat)})" class="p-1.5 text-slate-400 hover:text-red-600 rounded transition-colors" title="Delete category">
+          <button type="button" data-on-click="deleteCategoryMaster" data-arg="${escapeHtml(cat)}" class="p-1.5 text-slate-400 hover:text-red-600 rounded transition-colors" title="Delete category">
             <i class="fa-solid fa-trash-can text-xs"></i>
           </button>
         </div>
@@ -2081,10 +2089,10 @@ window.renderMasterAreasGrid = function() {
           <span class="text-[10px] text-slate-400 font-mono">${machCount} machines linked</span>
         </div>
         <div class="flex items-center gap-1">
-          <button type="button" onclick="editAreaMaster(${jsArg(area)})" class="p-1.5 text-slate-400 hover:text-blue-600 rounded transition-colors" title="Edit Area name">
+          <button type="button" data-on-click="editAreaMaster" data-arg="${escapeHtml(area)}" class="p-1.5 text-slate-400 hover:text-blue-600 rounded transition-colors" title="Edit Area name">
             <i class="fa-solid fa-pencil text-xs"></i>
           </button>
-          <button type="button" onclick="deleteAreaMaster(${jsArg(area)})" class="p-1.5 text-slate-400 hover:text-red-600 rounded transition-colors" title="Delete area">
+          <button type="button" data-on-click="deleteAreaMaster" data-arg="${escapeHtml(area)}" class="p-1.5 text-slate-400 hover:text-red-600 rounded transition-colors" title="Delete area">
             <i class="fa-solid fa-trash-can text-xs"></i>
           </button>
         </div>
@@ -2231,10 +2239,10 @@ window.renderMasterRespGrid = function() {
           <span class="font-black text-xs text-slate-800 tracking-wide font-mono truncate" title="${escapeHtml(resp)}">${escapeHtml(resp)}</span>
         </div>
         <div class="flex items-center gap-1">
-          <button type="button" onclick="editResponsibilityMaster(${jsArg(resp)})" class="p-1.5 text-slate-400 hover:text-blue-600 rounded transition-colors" title="Edit Responsibility name">
+          <button type="button" data-on-click="editResponsibilityMaster" data-arg="${escapeHtml(resp)}" class="p-1.5 text-slate-400 hover:text-blue-600 rounded transition-colors" title="Edit Responsibility name">
             <i class="fa-solid fa-pencil text-xs"></i>
           </button>
-          <button type="button" onclick="deleteResponsibilityMaster(${jsArg(resp)})" class="p-1.5 text-slate-400 hover:text-red-600 rounded transition-colors" title="Delete responsibility">
+          <button type="button" data-on-click="deleteResponsibilityMaster" data-arg="${escapeHtml(resp)}" class="p-1.5 text-slate-400 hover:text-red-600 rounded transition-colors" title="Delete responsibility">
             <i class="fa-solid fa-trash-can text-xs"></i>
           </button>
         </div>
@@ -2364,10 +2372,10 @@ window.renderMasterPersonnelGrid = function() {
           <span class="font-bold text-xs text-slate-800 tracking-wide truncate" title="${escapeHtml(person)}">${escapeHtml(person)}</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
-          <button type="button" onclick="editPersonnelMaster(${jsArg(person)})" class="p-1.5 text-slate-400 hover:text-blue-600 rounded transition-colors" title="Edit name">
+          <button type="button" data-on-click="editPersonnelMaster" data-arg="${escapeHtml(person)}" class="p-1.5 text-slate-400 hover:text-blue-600 rounded transition-colors" title="Edit name">
             <i class="fa-solid fa-pencil text-xs"></i>
           </button>
-          <button type="button" onclick="deletePersonnelMaster(${jsArg(person)})" class="p-1.5 text-slate-400 hover:text-red-600 rounded transition-colors" title="Remove person">
+          <button type="button" data-on-click="deletePersonnelMaster" data-arg="${escapeHtml(person)}" class="p-1.5 text-slate-400 hover:text-red-600 rounded transition-colors" title="Remove person">
             <i class="fa-solid fa-trash-can text-xs"></i>
           </button>
         </div>
@@ -3658,7 +3666,7 @@ function initNatureSelector(activeNature) {
     else if (u.includes("HARD")) icon = "fa-server";
 
     return `
-      <button type="button" onclick="setFormNature(${jsArg(nat)})" aria-pressed="${isSelected ? 'true' : 'false'}" class="flex-1 min-w-[75px] py-1.5 px-3 rounded-lg text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer ${activeClasses}">
+      <button type="button" data-on-click="setFormNature" data-arg="${escapeHtml(nat)}" aria-pressed="${isSelected ? 'true' : 'false'}" class="flex-1 min-w-[75px] py-1.5 px-3 rounded-lg text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer ${activeClasses}">
         <i class="fa-solid ${icon} text-xs"></i> <span>${escapeHtml(nat)}</span>
       </button>
     `;
@@ -3952,7 +3960,7 @@ function initFormAreaDropdown() {
     html += `
       <label class="form-area-checkbox-item flex items-center justify-between gap-2 px-2.5 py-2 hover:bg-slate-50 rounded-lg cursor-pointer transition-colors" data-area="${escapeHtml(area)}">
         <div class="flex items-center gap-2.5 overflow-hidden">
-          <input type="checkbox" value="${escapeHtml(area)}" ${isChecked ? 'checked' : ''} onchange="onFormAreaCheckboxChange(this)" class="w-4 h-4 rounded text-[#E60012] focus:ring-red-500 border-slate-300 cursor-pointer">
+          <input type="checkbox" value="${escapeHtml(area)}" ${isChecked ? 'checked' : ''} data-on-change="onFormAreaCheckboxChange" data-arg="$this" class="w-4 h-4 rounded text-[#E60012] focus:ring-red-500 border-slate-300 cursor-pointer">
           <span class="font-semibold text-slate-800 text-xs">${escapeHtml(area)}</span>
         </div>
         <span class="text-[10px] font-mono text-slate-400 shrink-0">${machCount}</span>
@@ -4020,7 +4028,7 @@ function initFormMachineDropdown(activeAreas = null) {
     html += `
       <label class="form-machine-checkbox-item flex items-center justify-between gap-2 px-2.5 py-1.5 hover:bg-slate-50 rounded-lg cursor-pointer transition-colors" data-code="${escapeHtml(m.code)}" data-area="${escapeHtml(m.area || '')}">
         <div class="flex items-center gap-2 overflow-hidden flex-1">
-          <input type="checkbox" value="${escapeHtml(m.code)}" ${isChecked ? 'checked' : ''} onchange="onFormMachineCheckboxChange(this)" class="w-3.5 h-3.5 rounded text-[#E60012] focus:ring-red-500 border-slate-300 cursor-pointer">
+          <input type="checkbox" value="${escapeHtml(m.code)}" ${isChecked ? 'checked' : ''} data-on-change="onFormMachineCheckboxChange" data-arg="$this" class="w-3.5 h-3.5 rounded text-[#E60012] focus:ring-red-500 border-slate-300 cursor-pointer">
           <span class="font-mono font-bold text-slate-900 text-xs">${escapeHtml(m.code)}</span>
           <span class="text-slate-500 text-[11px] truncate max-w-[150px]">${escapeHtml(m.name || '')}</span>
         </div>
@@ -4658,15 +4666,18 @@ function handleFormSubmit(e) {
           actorName: currentActor,
           updatedAt: new Date().toISOString()
         };
+        const prevUpdatedAt = editingRecordUpdatedAt;
         downtimeRecords[index] = updatedRec;
         showToast(`Record ${editingRecordId} updated successfully!`, "success");
         editingRecordId = null;
+        editingRecordUpdatedAt = null;
 
+        const cloudPayload = prevUpdatedAt ? { ...updatedRec, expectedUpdatedAt: prevUpdatedAt } : updatedRec;
         if (typeof window.updateCloudIncident === "function") {
-          window.updateCloudIncident(updatedRec)
-            .then(ok => { if (!ok && typeof window.queueMutation === "function") window.queueMutation('UPDATE_INCIDENT', updatedRec); })
+          window.updateCloudIncident(cloudPayload)
+            .then(ok => { if (!ok && typeof window.queueMutation === "function") window.queueMutation('UPDATE_INCIDENT', cloudPayload); })
             .catch(() => {
-              if (typeof window.queueMutation === "function") window.queueMutation('UPDATE_INCIDENT', updatedRec);
+              if (typeof window.queueMutation === "function") window.queueMutation('UPDATE_INCIDENT', cloudPayload);
             });
         }
         if (typeof window.isFirebaseActive === "function" && window.isFirebaseActive() && typeof window.upsertFirebaseIncident === "function") {
@@ -4746,7 +4757,7 @@ function handleFormSubmit(e) {
     if (submitBtn) {
       submitBtn.disabled = false;
       submitBtn.innerHTML = (!savedSuccessfully && editingRecordId)
-        ? `<i class="fa-solid fa-arrows-rotate mr-1.5"></i> Update Entry (${editingRecordId})`
+        ? `<i class="fa-solid fa-arrows-rotate mr-1.5"></i> Update Entry (${escapeHtml(editingRecordId)})`
         : `<i class="fa-solid fa-floppy-disk mr-1.5"></i> Save Entry`;
     }
   }
@@ -4757,6 +4768,7 @@ function resetForm() {
   const formEl = document.getElementById("downtimeForm");
   if (formEl) formEl.reset();
   editingRecordId = null;
+  editingRecordUpdatedAt = null;
   
   setFormNature(masterNatures.includes("MES") ? "MES" : (masterNatures[0] || "MES"));
 
@@ -5027,7 +5039,7 @@ function updateTableCategoryStrip() {
 
   const allActive = currentFilter.category === "ALL";
   const allBtn = `
-    <button type="button" onclick="setCategoryFilter('ALL')" class="px-2.5 py-1 rounded text-[11px] font-bold transition-all cursor-pointer ${allActive ? 'bg-slate-900 text-white shadow-xs' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'}">
+    <button type="button" data-on-click="setCategoryFilter" data-arg="ALL" class="px-2.5 py-1 rounded text-[11px] font-bold transition-all cursor-pointer ${allActive ? 'bg-slate-900 text-white shadow-xs' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'}">
       ALL (${baseForCategory.length})
     </button>
   `;
@@ -5036,7 +5048,7 @@ function updateTableCategoryStrip() {
     const active = currentFilter.category === cat;
     let colorClass = active ? "bg-[#E60012] text-white shadow-xs" : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100";
     return `
-      <button type="button" onclick="setCategoryFilter(${jsArg(cat)})" class="px-2.5 py-1 rounded text-[11px] font-bold transition-all cursor-pointer ${colorClass}">
+      <button type="button" data-on-click="setCategoryFilter" data-arg="${escapeHtml(cat)}" class="px-2.5 py-1 rounded text-[11px] font-bold transition-all cursor-pointer ${colorClass}">
         ${escapeHtml(cat)}: <span class="font-mono">${counts[cat]}</span>
       </button>
     `;
@@ -5128,7 +5140,7 @@ function renderMachineCheckboxList() {
     html += `
       <label class="machine-checkbox-item flex items-center justify-between gap-2 px-2 py-1.5 hover:bg-slate-50 rounded cursor-pointer ${isVisible ? '' : 'hidden'}" data-code="${escapeHtml(code)}">
         <div class="flex items-center gap-2 overflow-hidden">
-          <input type="checkbox" value="${escapeHtml(code)}" ${isChecked ? 'checked' : ''} onchange="onMachineCheckboxChange(this)" class="w-3.5 h-3.5 rounded text-[#E60012] focus:ring-red-500 border-slate-300">
+          <input type="checkbox" value="${escapeHtml(code)}" ${isChecked ? 'checked' : ''} data-on-change="onMachineCheckboxChange" data-arg="$this" class="w-3.5 h-3.5 rounded text-[#E60012] focus:ring-red-500 border-slate-300">
           <span class="font-mono font-bold text-slate-800 text-xs">${escapeHtml(code)}</span>
           <span class="text-slate-400 text-[11px] truncate max-w-[140px]">${escapeHtml(name)}</span>
         </div>
@@ -5178,7 +5190,7 @@ function renderAreaCheckboxList() {
     html += `
       <label class="area-checkbox-item flex items-center justify-between gap-2 px-2 py-1.5 hover:bg-slate-50 rounded cursor-pointer ${isVisible ? '' : 'hidden'}" data-area="${escapeHtml(area)}">
         <div class="flex items-center gap-2 overflow-hidden">
-          <input type="checkbox" value="${escapeHtml(area)}" ${isChecked ? 'checked' : ''} onchange="onAreaCheckboxChange(this)" class="w-3.5 h-3.5 rounded text-[#E60012] focus:ring-red-500 border-slate-300">
+          <input type="checkbox" value="${escapeHtml(area)}" ${isChecked ? 'checked' : ''} data-on-change="onAreaCheckboxChange" data-arg="$this" class="w-3.5 h-3.5 rounded text-[#E60012] focus:ring-red-500 border-slate-300">
           <span class="font-semibold text-slate-800 text-xs">${escapeHtml(area)}</span>
         </div>
       </label>
@@ -5485,6 +5497,10 @@ window.setTablePage = function(newPage) {
   if (scrollWrap) scrollWrap.scrollTop = 0;
 };
 
+window.stepTablePage = function(delta) {
+  window.setTablePage(tableCurrentPage + (Number(delta) || 0));
+};
+
 window.setTablePageSize = function(size) {
   const parsed = parseInt(size, 10);
   if (!isNaN(parsed) && parsed > 0) {
@@ -5776,7 +5792,7 @@ function renderRecordsTable() {
         <p class="text-xs text-slate-400 mt-1 max-w-md mx-auto">${isTotallyEmpty ? 'No downtime incidents recorded yet. New incidents logged via the "Downtime Entry" tab will appear here.' : 'Try adjusting your date, area, machine, or category filters.'}</p>
         ${isTotallyEmpty ? `
           <div class="mt-4 flex items-center justify-center gap-3">
-            <button type="button" onclick="switchTab('entry')" class="btn-yoko-red px-4 py-2 text-xs font-bold inline-flex items-center gap-1.5 shadow-xs cursor-pointer">
+            <button type="button" data-on-click="switchTab" data-arg="entry" class="btn-yoko-red px-4 py-2 text-xs font-bold inline-flex items-center gap-1.5 shadow-xs cursor-pointer">
               <i class="fa-solid fa-plus"></i>
               <span>Log New Incident</span>
             </button>
@@ -5805,7 +5821,7 @@ function renderRecordsTable() {
     const safeId = escapeHtml(rec.id);
 
     return `
-      <tr onclick="viewRecordDetails(${jsArg(rec.id)})" class="border-b border-slate-100 group">
+      <tr data-on-click="viewRecordDetails" data-arg="${safeId}" class="border-b border-slate-100 group">
         <td class="px-3 py-2.5 whitespace-nowrap align-top">
           <div class="font-mono text-[11px] font-extrabold text-slate-900 leading-tight">${safeId}</div>
           <div class="text-[11px] font-semibold text-slate-500 mt-1 flex items-center gap-1">
@@ -5848,19 +5864,19 @@ function renderRecordsTable() {
           </div>
           <div class="mt-1">${statusBadge}</div>
         </td>
-        <td class="sticky-actions-col px-3 py-2.5 text-right whitespace-nowrap align-middle" onclick="event.stopPropagation()">
+        <td class="sticky-actions-col px-3 py-2.5 text-right whitespace-nowrap align-middle" data-stop-propagation="true">
           <div class="inline-flex items-center justify-end gap-1">
-            <button type="button" onclick="viewRecordDetails(${jsArg(rec.id)})" aria-label="View record ${safeId}" title="View Full Details" class="log-action-btn log-action-view">
+            <button type="button" data-on-click="viewRecordDetails" data-arg="${safeId}" aria-label="View record ${safeId}" title="View Full Details" class="log-action-btn log-action-view">
               <i class="fa-solid fa-eye text-[11px]"></i>
             </button>
             ${isAdminUser ? `
-            <button type="button" onclick="loadRecordForEdit(${jsArg(rec.id)})" aria-label="Edit record ${safeId}" title="Edit Incident Entry" class="log-action-btn log-action-edit">
+            <button type="button" data-on-click="loadRecordForEdit" data-arg="${safeId}" aria-label="Edit record ${safeId}" title="Edit Incident Entry" class="log-action-btn log-action-edit">
               <i class="fa-solid fa-pen-to-square text-[11px]"></i><span>Edit</span>
             </button>
-            <button type="button" onclick="toggleRecordStatus(${jsArg(rec.id)})" aria-label="Toggle status for record ${safeId}" title="${isCompleted ? 'Reopen Incident (Mark Open)' : 'Complete Incident (Mark Completed)'}" class="log-action-btn log-action-toggle">
+            <button type="button" data-on-click="toggleRecordStatus" data-arg="${safeId}" aria-label="Toggle status for record ${safeId}" title="${isCompleted ? 'Reopen Incident (Mark Open)' : 'Complete Incident (Mark Completed)'}" class="log-action-btn log-action-toggle">
               <i class="fa-solid fa-arrows-rotate text-[11px]"></i>
             </button>
-            <button type="button" onclick="deleteRecord(${jsArg(rec.id)})" aria-label="Delete record ${safeId}" title="Delete Incident Entry" class="log-action-btn log-action-delete">
+            <button type="button" data-on-click="deleteRecord" data-arg="${safeId}" aria-label="Delete record ${safeId}" title="Delete Incident Entry" class="log-action-btn log-action-delete">
               <i class="fa-solid fa-trash-can text-[11px]"></i><span>Delete</span>
             </button>
             ` : ''}
@@ -5882,7 +5898,7 @@ function renderRecordsTable() {
         : `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-800 border border-red-200 pulse-red-indicator"><i class="fa-solid fa-triangle-exclamation mr-1 text-red-600 text-[9px]"></i>Open</span>`;
 
       return `
-        <div onclick="viewRecordDetails(${jsArg(rec.id)})" class="incident-card-item flex flex-col justify-between gap-2.5">
+        <div data-on-click="viewRecordDetails" data-arg="${safeId}" class="incident-card-item flex flex-col justify-between gap-2.5">
           <div class="flex items-start justify-between gap-2">
             <div class="min-w-0">
               <div class="flex items-center gap-2 flex-wrap">
@@ -5911,23 +5927,23 @@ function renderRecordsTable() {
             <p class="text-[11px] text-slate-500 truncate"><i class="fa-solid fa-wrench mr-1 text-[10px] text-slate-400"></i>${escapeHtml(rec.actionPlan || 'Troubleshooting done')}</p>
           </div>
 
-          <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100" onclick="event.stopPropagation()">
+          <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100" data-stop-propagation="true">
             <span class="text-[11px] font-bold text-slate-700 flex items-center gap-1.5 truncate">
               <span class="w-5 h-5 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-[10px] font-black shrink-0">${escapeHtml(rec.solvedBy ? rec.solvedBy.charAt(0) : 'T')}</span>
               ${escapeHtml(rec.solvedBy || 'Unassigned')}
             </span>
             <div class="flex items-center gap-1.5 shrink-0">
-              <button type="button" onclick="viewRecordDetails(${jsArg(rec.id)})" class="log-action-btn log-action-view">
+              <button type="button" data-on-click="viewRecordDetails" data-arg="${safeId}" class="log-action-btn log-action-view">
                 <i class="fa-solid fa-eye text-[11px]"></i><span>View</span>
               </button>
               ${isAdminUser ? `
-              <button type="button" onclick="loadRecordForEdit(${jsArg(rec.id)})" class="log-action-btn log-action-edit">
+              <button type="button" data-on-click="loadRecordForEdit" data-arg="${safeId}" class="log-action-btn log-action-edit">
                 <i class="fa-solid fa-pen-to-square text-[11px]"></i><span>Edit</span>
               </button>
-              <button type="button" onclick="toggleRecordStatus(${jsArg(rec.id)})" title="${isCompleted ? 'Mark Open' : 'Mark Completed'}" class="log-action-btn log-action-toggle">
+              <button type="button" data-on-click="toggleRecordStatus" data-arg="${safeId}" title="${isCompleted ? 'Mark Open' : 'Mark Completed'}" class="log-action-btn log-action-toggle">
                 <i class="fa-solid fa-arrows-rotate text-[11px]"></i>
               </button>
-              <button type="button" onclick="deleteRecord(${jsArg(rec.id)})" class="log-action-btn log-action-delete">
+              <button type="button" data-on-click="deleteRecord" data-arg="${safeId}" class="log-action-btn log-action-delete">
                 <i class="fa-solid fa-trash-can text-[11px]"></i><span>Delete</span>
               </button>
               ` : ''}
@@ -6051,13 +6067,13 @@ window.viewRecordDetails = function(id) {
     const safeId = escapeHtml(rec.id);
     if (isAdmin) {
       modalActionsEl.innerHTML = `
-        <button type="button" onclick="closeDetailsModal(); loadRecordForEdit(${jsArg(rec.id)});" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors">
+        <button type="button" data-on-click="closeDetailsModal;loadRecordForEdit" data-arg="${safeId}" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors">
           <i class="fa-solid fa-pen-to-square"></i> Edit Entry
         </button>
-        <button type="button" onclick="toggleRecordStatus(${jsArg(rec.id)}); viewRecordDetails(${jsArg(rec.id)});" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors">
+        <button type="button" data-on-click="toggleRecordStatus;viewRecordDetails" data-arg="${safeId}" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors">
           <i class="fa-solid fa-arrows-rotate"></i> ${isCompleted ? "Mark Open" : "Mark Completed"}
         </button>
-        <button type="button" onclick="closeDetailsModal(); deleteRecord(${jsArg(rec.id)});" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors">
+        <button type="button" data-on-click="closeDetailsModal;deleteRecord" data-arg="${safeId}" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors">
           <i class="fa-solid fa-trash-can"></i> Delete
         </button>
       `;
@@ -6085,6 +6101,7 @@ window.loadRecordForEdit = function(id) {
   if (!rec) return;
 
   editingRecordId = id;
+  editingRecordUpdatedAt = rec.updatedAt || rec.updated_at || null;
   
   switchTab('entry');
 
@@ -6540,7 +6557,7 @@ window.renderDatabaseHealthPanel = async function(showFeedback = false) {
         ? "All 7 extended columns are live in Supabase public.incidents."
         : "Optional SQL migration not yet run in Supabase SQL Editor (safe fallback active so saves still work).",
       !report.extendedSchemaActive
-        ? `<button type="button" onclick="copySupabaseMigrationSql()" class="px-2.5 py-1 rounded-md text-[10px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 cursor-pointer"><i class="fa-regular fa-copy mr-1"></i>Copy SQL</button>`
+        ? `<button type="button" data-on-click="copySupabaseMigrationSql" class="px-2.5 py-1 rounded-md text-[10px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 cursor-pointer"><i class="fa-regular fa-copy mr-1"></i>Copy SQL</button>`
         : ""
     ),
     checkRow(
@@ -6561,7 +6578,7 @@ window.renderDatabaseHealthPanel = async function(showFeedback = false) {
           ? "Public anon key can still read data — run the RLS lockdown SQL."
           : "Add SUPABASE_ANON_KEY to server env to verify."),
       report.anonAccessBlocked === false
-        ? `<button type="button" onclick="copySupabaseRlsSql()" class="px-2.5 py-1 rounded-md text-[10px] font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 cursor-pointer"><i class="fa-regular fa-copy mr-1"></i>Copy RLS SQL</button>`
+        ? `<button type="button" data-on-click="copySupabaseRlsSql" class="px-2.5 py-1 rounded-md text-[10px] font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 cursor-pointer"><i class="fa-regular fa-copy mr-1"></i>Copy RLS SQL</button>`
         : ""
     )
   ].join("");
@@ -7665,6 +7682,7 @@ if (typeof MutationObserver !== "undefined" && typeof document !== "undefined" &
 
 // --- Chart.js Visualizations (Precision Radial Gauge, Multi-Color Availability & Downtime Analytics) ---
 function renderCharts() {
+  if (!window.__yokohamaAuthenticated) return;
   if (typeof Chart === "undefined") {
     if (typeof window.ensureChartJsLib === "function" && !window.__chartJsLoading) {
       window.__chartJsLoading = true;
@@ -9113,7 +9131,7 @@ function renderAreaUptimeMatrix() {
     const nodeCode = nodeCodes[area] || "NODE // 00";
 
     html += `
-      <div onclick="filterByAreaFromCard(${jsArg(area)})" class="cursor-pointer group p-4 rounded-xl border border-slate-200 bg-white hover:border-emerald-500 hover:shadow-md transition-all relative overflow-hidden flex flex-col justify-between hover:scale-[1.01] hover:-translate-y-0.5" title="Click to filter incident log for ${escapeHtml(area)}">
+      <div data-on-click="filterByAreaFromCard" data-arg="${escapeHtml(area)}" class="cursor-pointer group p-4 rounded-xl border border-slate-200 bg-white hover:border-emerald-500 hover:shadow-md transition-all relative overflow-hidden flex flex-col justify-between hover:scale-[1.01] hover:-translate-y-0.5" title="Click to filter incident log for ${escapeHtml(area)}">
         <!-- Top Status Stripe -->
         <div class="absolute top-0 left-0 right-0 h-1 ${topBarColor}"></div>
 
@@ -10024,6 +10042,14 @@ window.openImportDowntimeModal = function() {
   }
   if (replaceBanner && !isAdmin) {
     replaceBanner.classList.add("hidden");
+  }
+};
+
+window.handleImportModeChange = function() {
+  const modeRadio = document.querySelector('input[name="importModeRadio"]:checked');
+  const banner = document.getElementById("replaceWarningBanner");
+  if (banner) {
+    banner.classList.toggle("hidden", !(modeRadio && modeRadio.value === "replace"));
   }
 };
 

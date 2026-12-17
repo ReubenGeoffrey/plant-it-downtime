@@ -143,6 +143,9 @@ async function emitIncidentRejected(res, record) {
         id: record && record.id ? record.id : null,
         status: res.status,
         error: msg,
+        code: errData.code || null,
+        conflict: errData.code === 'STALE_RECORD',
+        serverUpdatedAt: errData.serverUpdatedAt || null,
         existingId: errData.existingId || null
       }
     }));
@@ -195,7 +198,15 @@ async function updateCloudIncidentRecord(record) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(record)
       });
-      if (res.ok) return true;
+      if (res.ok) {
+        try {
+          const saved = await res.json();
+          if (saved && saved.data && saved.data.updatedAt && record && typeof record === 'object') {
+            record.updatedAt = saved.data.updatedAt;
+          }
+        } catch (e) {}
+        return true;
+      }
       if (res.status === 401) {
         emitClientAuthExpired();
         return false;
@@ -265,7 +276,15 @@ async function deleteCloudIncident(id) {
         method: 'DELETE',
         credentials: 'same-origin'
       });
-      if (res.ok) return true;
+      if (res.ok) {
+        try {
+          const saved = await res.json();
+          if (saved && saved.data && saved.data.updatedAt && record && typeof record === 'object') {
+            record.updatedAt = saved.data.updatedAt;
+          }
+        } catch (e) {}
+        return true;
+      }
       if (res.status === 401) {
         emitClientAuthExpired();
         return false;
@@ -346,7 +365,15 @@ async function saveCloudMasterData(masterConfig) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(masterConfig)
       });
-      if (res.ok) return true;
+      if (res.ok) {
+        try {
+          const saved = await res.json();
+          if (saved && saved.data && saved.data.updatedAt && record && typeof record === 'object') {
+            record.updatedAt = saved.data.updatedAt;
+          }
+        } catch (e) {}
+        return true;
+      }
     } catch (e) {
       console.warn('[MasterData] Cloud save failed:', e);
     }

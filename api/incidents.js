@@ -378,6 +378,36 @@ module.exports = async function handler(req, res) {
       const baseRow = mapRecordToRow(validation.cleaned, false);
       delete extRow.id;
       delete baseRow.id;
+      extRow.updated_at = new Date().toISOString();
+
+      // Optimistic concurrency guard: reject stale overwrites with HTTP 409 Conflict
+      const expectedUpdatedAt = String(body.expectedUpdatedAt || body.expected_updated_at || '').trim();
+      if (expectedUpdatedAt) {
+        const checkRes = await fetch(
+          `${SUPABASE_URL}/rest/v1/incidents?select=id,updated_at&id=eq.${encodeURIComponent(id)}&limit=1`,
+          { headers: dbHeaders() }
+        );
+        if (checkRes.ok) {
+          const currentRows = await checkRes.json();
+          if (Array.isArray(currentRows) && currentRows.length > 0) {
+            const serverTs = String(currentRows[0].updated_at || '').trim();
+            if (serverTs) {
+              const serverMs = Date.parse(serverTs);
+              const expectedMs = Date.parse(expectedUpdatedAt);
+              const differs = (!Number.isNaN(serverMs) && !Number.isNaN(expectedMs))
+                ? Math.abs(serverMs - expectedMs) > 1000
+                : serverTs !== expectedUpdatedAt;
+              if (differs) {
+                return res.status(409).json({
+                  error: `Conflict: incident ${id} was modified by another user. Refreshing latest data before editing.`,
+                  code: 'STALE_RECORD',
+                  serverUpdatedAt: serverTs
+                });
+              }
+            }
+          }
+        }
+      }
 
       const { res: uRes, errText: uErr } = await postOrPatchWithSchemaFallback(
         `${SUPABASE_URL}/rest/v1/incidents?id=eq.${encodeURIComponent(id)}`,
